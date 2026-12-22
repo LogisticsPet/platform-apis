@@ -1,0 +1,70 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: dnszones.platform.logisticsonline.nl
+spec:
+  scope: Namespaced
+  group: platform.logisticsonline.nl
+  names:
+    kind: DNSZone
+    plural: dnszones
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name != 'core'"
+              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
+              message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
+          properties:
+            spec:
+              type: object
+              required: [provider, region, zoneName, parentZoneId]
+              properties:
+                provider:
+                  type: string
+                  enum: [aws]
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "provider is immutable"
+                region:
+                  type: string
+                  description: "AWS region, e.g. eu-central-1. DNS zones are global, so it places nothing."
+                  pattern: "^[a-z0-9-]{3,32}$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "region is immutable"
+                zoneName:
+                  type: string
+                  description: "Zone to create, without a trailing dot, e.g. dev.logisticsonline.nl. At least three labels, so the parent zone's apex can never be delegated."
+                  maxLength: 253
+                  pattern: "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]){2,}[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "zoneName is immutable"
+                parentZoneId:
+                  type: string
+                  description: "Cloudflare zone ID of the parent zone, where the NS records are created."
+                  pattern: "^[0-9a-f]{32}$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "parentZoneId is immutable"
+            status:
+              type: object
+              properties:
+                zoneId:
+                  type: string
+                  description: "Route53 hosted zone ID."
+                zoneName:
+                  type: string
+                nameServers:
+                  type: array
+                  items:
+                    type: string
+                delegated:
+                  type: boolean
+                  description: "True when every NS record in the parent zone is ready."

@@ -1,0 +1,13 @@
+# Rejected: name is longer than 20 characters.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: aaaaaaaaaaaaaaaaaaaaa
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  network:
+    aws:
+      subnetIds:
+      - subnet-a

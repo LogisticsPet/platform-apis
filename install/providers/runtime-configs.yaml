@@ -1,0 +1,29 @@
+# AWS: every AWS provider runs as crossplane-system/provider-aws. The EKS Pod Identity association
+# for that ServiceAccount (gitops-seed bootstrap/core.yaml) grants it the IAM role.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: abstractions-aws-pod-identity
+spec:
+  serviceAccountTemplate:
+    metadata:
+      name: provider-aws
+---
+# provider-kubernetes copies the git deploy key to each child cluster through Object references.
+# Without sanitizing, the private key is written into the Object's spec and status.
+# See docs/sanitize-secrets.md of provider-kubernetes.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: kubernetes-sanitize-secrets
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+            - name: package-runtime
+              env:
+                - name: SANITIZE_SECRETS
+                  value: "true"

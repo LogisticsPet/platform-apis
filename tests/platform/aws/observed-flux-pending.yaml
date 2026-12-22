@@ -1,0 +1,116 @@
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Network
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: network
+spec:
+  provider: aws
+  region: eu-central-1
+  cidr: 10.1.0.0/16
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  aws:
+    privateSubnetIds: [subnet-aaa, subnet-bbb]
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: cluster
+spec:
+  provider: aws
+  region: eu-central-1
+  size: small
+  network:
+    aws:
+      subnetIds: [subnet-aaa, subnet-bbb]
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  clusterName: dev-eks
+  endpoint: https://example.invalid
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  aws:
+    nodeRoleName: dev-eks-eu-central-1-node
+    clusterSecurityGroupId: sg-0123456789
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: flux
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: gitops-deploy-key
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: dns-zone
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dev.logisticsonline.nl
+  parentZoneId: 0123456789abcdef0123456789abcdef
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  zoneId: Z0123456789ABCDEFGHIJ
+  zoneName: dev.logisticsonline.nl
+  nameServers: [ns-1.awsdns-01.org, ns-2.awsdns-02.co.uk, ns-3.awsdns-03.com, ns-4.awsdns-04.net]
+  delegated: true
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: NodeScaling
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: node-scaling
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: dev-eks
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  size: small
+  aws:
+    nodeRoleName: dev-eks-eu-central-1-node
+    clusterSecurityGroupId: sg-0123456789
+    subnetIds: [subnet-aaa, subnet-bbb]
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  installed: true

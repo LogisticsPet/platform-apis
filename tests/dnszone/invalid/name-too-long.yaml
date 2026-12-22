@@ -1,0 +1,11 @@
+# At most 20 characters.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: a-name-that-is-too-long
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dev.logisticsonline.nl
+  parentZoneId: "0123456789abcdef0123456789abcdef"

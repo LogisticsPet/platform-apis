@@ -1,0 +1,9 @@
+# Tier 1 (Flux Kustomization platform-apis-providers): packages only.
+# The other folders here have their own tiers, see flux/kustomizations.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - providers/runtime-configs.yaml
+  - providers/providers.yaml
+  - providers/activation-policy.yaml
+  - functions.yaml

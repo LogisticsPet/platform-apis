@@ -1,0 +1,20 @@
+# Platform composes this for you. Apply it by hand only to put external-dns
+# on a cluster whose kubeconfig Secret already exists.
+#
+# Replace zoneId with real values.
+#
+# Delete with --cascade=foreground, and before the cluster itself.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: ExternalDNS
+metadata:
+  name: demo-aws
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  zoneName: demo-aws.logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ

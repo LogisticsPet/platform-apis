@@ -1,0 +1,8 @@
+# First pass done: only the ProviderConfig exists so far. Expect every resource, installed false.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: demo-aws-nodescaling
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-kubernetes

@@ -1,0 +1,197 @@
+# DNSZone: a public Route53 zone, delegated from a Cloudflare zone by one NS record
+# per name server.
+#
+# The NS records appear once Route53 has reported the name servers. Crossplane DELETES a composed
+# resource that disappears from desired state, so records that exist stay rendered when the zone's
+# status is briefly missing: from the published status, else from each record's own observed spec.
+#
+# Deletion order, enforced by Usages: every NS record before the zone, so the parent zone never
+# delegates to a zone that is gone. Deleting this resource deletes the zone with ALL its records,
+# including the ones external-dns and cert-manager wrote.
+#
+# Existing data: the NS records have no external name until Cloudflare assigns one, so a record that
+# already exists is never adopted or overwritten. It is not noticed either: records with the same name
+# but other content end up side by side, which mixes two delegations.
+# Route53 always creates a new zone.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: dnszones.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: DNSZone
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            ---
+            apiVersion: route53.aws.m.upbound.io/v1beta1
+            kind: Zone
+            metadata:
+              name: {{ $name }}-dnszone
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: zone
+            spec:
+              forProvider:
+                name: {{ $xr.spec.zoneName | quote }}
+                comment: {{ printf "Managed by Crossplane, platform %s" $name | quote }}
+                # external-dns and cert-manager leave records behind; they must not block deletion.
+                forceDestroy: true
+                tags:
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+
+    # The NS records in Cloudflare, their Usages and the XR status.
+    - step: delegation
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- define "isReady" -}}
+              {{- range dig "resource" "status" "conditions" list . -}}
+                {{- if and (eq .type "Ready") (eq .status "True") }}true{{ end -}}
+              {{- end -}}
+            {{- end -}}
+
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $base := printf "%s-dnszone" $name }}
+            {{- $zone := dig "zone" "resource" "status" "atProvider" dict $observed }}
+
+            {{- $zoneApi := "route53.aws.m.upbound.io/v1beta1" }}
+            {{- $zoneKind := "Zone" }}
+            {{- $zoneId := dig "zoneId" "" $zone | default (dig "id" "" $zone) }}
+            {{- $zoneId = $zoneId | default (dig "status" "zoneId" "" $xr) }}
+
+            {{- /* What Route53 reports now, sorted so that each record keeps its index. */}}
+            {{- $found := list }}
+            {{- range dig "nameServers" list $zone }}
+              {{- $found = append $found (. | trimSuffix "." | lower) }}
+            {{- end }}
+            {{- $found = $found | uniq | sortAlpha }}
+
+            {{- /* The records that exist: index -> content, and one past the highest index. */}}
+            {{- $recorded := dict }}
+            {{- $highest := 0 }}
+            {{- range $key, $entry := $observed }}
+              {{- if regexMatch "^ns-record-[0-9]+$" $key }}
+                {{- $i := trimPrefix "ns-record-" $key }}
+                {{- $highest = max $highest (add1 (atoi $i)) | int }}
+                {{- with dig "resource" "spec" "forProvider" "content" "" $entry }}
+                  {{- $_ := set $recorded $i . }}
+                {{- end }}
+              {{- end }}
+            {{- end }}
+
+            {{- /* A source is used only if it covers every existing record, so none is dropped. */}}
+            {{- $published := dig "status" "nameServers" list $xr }}
+            {{- $servers := list }}
+            {{- if and $found (ge (len $found) $highest) }}
+              {{- $servers = $found }}
+            {{- else if and $published (ge (len $published) $highest) }}
+              {{- $servers = $published }}
+            {{- end }}
+            {{- $targets := $recorded }}
+            {{- if $servers }}
+              {{- $targets = dict }}
+              {{- range $i, $server := $servers }}
+                {{- $_ := set $targets (toString $i) $server }}
+              {{- end }}
+            {{- else }}
+              {{- range $i, $server := $recorded }}
+                {{- $servers = append $servers $server }}
+              {{- end }}
+            {{- end }}
+
+            {{- $delegated := and (gt (len $targets) 0) (ge (len $targets) $highest) }}
+            {{- range $i, $server := $targets }}
+              {{- $id := printf "ns-record-%s" $i }}
+              {{- $record := index $observed $id | default dict }}
+              {{- if or (not (include "isReady" $record)) (ne (dig "resource" "status" "atProvider" "content" "" $record) $server) }}
+                {{- $delegated = false }}
+              {{- end }}
+            ---
+            apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+            kind: Record
+            metadata:
+              name: {{ $base }}-ns-{{ $i }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $id }}
+            spec:
+              # No LateInitialize, and never an external name: that would adopt a foreign record.
+              managementPolicies: [Observe, Create, Update, Delete]
+              forProvider:
+                zoneId: {{ $spec.parentZoneId | quote }}
+                name: {{ $spec.zoneName | quote }}
+                type: NS
+                content: {{ $server | quote }}
+                ttl: 300
+                proxied: false
+                comment: {{ printf "Crossplane DNSZone %s/%s" $xr.metadata.namespace $name | trunc 100 | quote }}
+              providerConfigRef:
+                kind: ProviderConfig
+                name: cloudflare
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $base }}-ns-{{ $i }}-uses-zone
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: usage-{{ $id }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: {{ $zoneApi }}
+                kind: {{ $zoneKind }}
+                resourceRef:
+                  name: {{ $base }}
+              by:
+                apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+                kind: Record
+                resourceRef:
+                  name: {{ $base }}-ns-{{ $i }}
+            {{- end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            {{- if not $delegated }}
+            metadata:
+              annotations:
+                # auto-ready only sees what is rendered, and the records may not be yet.
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- end }}
+            status:
+              delegated: {{ $delegated }}
+              {{- with $zoneId }}
+              zoneId: {{ . | quote }}
+              zoneName: {{ $spec.zoneName | quote }}
+              {{- end }}
+              {{- with $servers }}
+              nameServers: {{ toJson . }}
+              {{- end }}
+
+    - step: ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

@@ -1,0 +1,212 @@
+# Mocked composed resources: everything created and ready.
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: dev-eks-cluster
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-role
+    crossplane.io/external-name: dev-eks-eu-central-1-cluster
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    arn: arn:aws:iam::111111111111:role/dev-eks-eu-central-1-cluster
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: dev-eks-node
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-role
+    crossplane.io/external-name: dev-eks-eu-central-1-node
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    arn: arn:aws:iam::111111111111:role/dev-eks-eu-central-1-node
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-cluster-policy-amazoneksclusterpolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-policy-amazoneksclusterpolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-cluster-policy-amazoneksclusterpolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-cluster-policy-amazonekscomputepolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-policy-amazonekscomputepolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-cluster-policy-amazonekscomputepolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-cluster-policy-amazoneksblockstoragepolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-policy-amazoneksblockstoragepolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-cluster-policy-amazoneksblockstoragepolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-cluster-policy-amazoneksloadbalancingpolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-policy-amazoneksloadbalancingpolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-cluster-policy-amazoneksloadbalancingpolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-cluster-policy-amazoneksnetworkingpolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-policy-amazoneksnetworkingpolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-cluster-policy-amazoneksnetworkingpolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-node-policy-amazoneksworkernodeminimalpolicy
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-policy-amazoneksworkernodeminimalpolicy
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-node-policy-amazoneksworkernodeminimalpolicy
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicyAttachment
+metadata:
+  name: dev-eks-node-policy-amazonec2containerregistrypullonly
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-policy-amazonec2containerregistrypullonly
+spec:
+  forProvider: {}
+status:
+  atProvider:
+    id: mock-node-policy-amazonec2containerregistrypullonly
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Cluster
+metadata:
+  name: dev-eks
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: eks-cluster
+    crossplane.io/external-name: dev-eks
+spec:
+  forProvider:
+    region: eu-central-1
+    computeConfig:
+      enabled: true
+      nodeRoleArn: arn:aws:iam::111111111111:role/dev-eks-eu-central-1-node
+status:
+  atProvider:
+    arn: arn:aws:eks:eu-central-1:111111111111:cluster/dev-eks
+    id: dev-eks
+    endpoint: https://EXAMPLE.gr7.eu-central-1.eks.amazonaws.com
+    identity:
+    - oidc:
+      - issuer: https://oidc.eks.eu-central-1.amazonaws.com/id/EXAMPLE
+    vpcConfig:
+      clusterSecurityGroupId: sg-0aaaaaaaaaaaaaaa1
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: ClusterAuth
+metadata:
+  name: dev-eks
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-auth
+spec:
+  forProvider:
+    region: eu-central-1
+    clusterName: dev-eks
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'

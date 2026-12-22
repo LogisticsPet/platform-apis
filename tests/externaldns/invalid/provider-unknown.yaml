@@ -1,0 +1,15 @@
+# Only aws exists.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: ExternalDNS
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: gcp
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  zoneName: logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ

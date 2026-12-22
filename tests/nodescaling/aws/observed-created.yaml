@@ -1,0 +1,48 @@
+# Everything is created, nothing is ready yet. Expect installed false, XR not ready.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: demo-aws-nodescaling
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-kubernetes
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-node-class
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-class
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-node-pool
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-class-uses-provider-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-class-uses-provider-config
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-pool-uses-provider-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool-uses-provider-config
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-pool-uses-node-class
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool-uses-node-class

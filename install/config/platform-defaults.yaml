@@ -1,0 +1,30 @@
+# The namespace for Platform resources. The GitOps deploy key Secret named below goes here too.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platforms
+---
+# Read by the Platform composition: where every new cluster pulls its GitOps configuration from.
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: platform-defaults
+data:
+  # Child DNS zones are <platform>.<rootDomain>. Used from milestone 2.
+  rootDomain: logisticsonline.nl
+  # The Cloudflare zone ID of rootDomain (dashboard, zone overview). PLACEHOLDER: replace it.
+  cloudflare:
+    zoneId: "00000000000000000000000000000000"
+  # Let's Encrypt staging: untrusted certificates, generous rate limits. Switch to
+  # https://acme-v02.api.letsencrypt.org/directory once a platform works. Replace the email.
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: REPLACE_ME@logisticsonline.nl
+  # Region of the AWS Secrets Manager that holds every secret: the control plane's region.
+  secrets:
+    region: eu-central-1
+  gitops:
+    url: ssh://git@github.com/LogisticsPet/gitops-seed
+    branch: main
+    # Secret in the Platform's namespace with the keys identity and known_hosts.
+    secretName: gitops-deploy-key

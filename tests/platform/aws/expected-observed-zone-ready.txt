@@ -1,0 +1,12 @@
+CertManager cert-manager
+Cluster cluster
+DNSZone dns-zone
+ExternalDNS external-dns
+FluxBootstrap flux
+Network network
+NodeScaling node-scaling
+SecretsAccess secrets-access
+Usage cluster-network-usage
+Usage dns-zone-network-usage
+Usage flux-cluster-usage
+Usage node-scaling-cluster-usage

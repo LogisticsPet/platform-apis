@@ -1,0 +1,6 @@
+Object node-class
+Object node-pool
+ProviderConfig provider-config-kubernetes
+Usage node-class-uses-provider-config
+Usage node-pool-uses-node-class
+Usage node-pool-uses-provider-config

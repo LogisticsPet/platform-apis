@@ -1,0 +1,80 @@
+# Names follow what Crossplane gives a package it installs as a dependency, so a dependency and the
+# entry here are the same object. The two family providers are listed to pin them and to give them
+# the same identity as the rest.
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-family-aws
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-family-aws:v2.10.0
+  runtimeConfigRef:
+    name: abstractions-aws-pod-identity
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-aws-ec2
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-ec2:v2.10.0
+  runtimeConfigRef:
+    name: abstractions-aws-pod-identity
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-aws-eks
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-eks:v2.10.0
+  runtimeConfigRef:
+    name: abstractions-aws-pod-identity
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-aws-iam
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-iam:v2.10.0
+  runtimeConfigRef:
+    name: abstractions-aws-pod-identity
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-aws-route53
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-route53:v2.10.0
+  runtimeConfigRef:
+    name: abstractions-aws-pod-identity
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-kubernetes
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:v1.5.0
+  runtimeConfigRef:
+    name: kubernetes-sanitize-secrets
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-helm
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-helm:v1.6.0
+---
+# Cloudflare, for the NS records that delegate child zones. A third-party build (Wildbit), from
+# xpkg.upbound.io. It holds the Cloudflare API token, see install/config/cloudflare.yaml.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: wildbitca-provider-family-cloudflare
+spec:
+  package: xpkg.upbound.io/wildbitca/provider-family-cloudflare:v2.0.4
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: wildbitca-provider-cloudflare-dns
+spec:
+  package: xpkg.upbound.io/wildbitca/provider-cloudflare-dns:v2.0.4

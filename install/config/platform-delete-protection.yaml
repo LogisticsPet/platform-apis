@@ -1,0 +1,139 @@
+# Deleting a Platform destroys a cluster and its network, so it takes two deliberate steps:
+# the allow-delete annotation, and foreground cascading deletion. Ordered teardown relies on Usage
+# resources, which only works with foreground deletion.
+# Only Platform is matched, so Crossplane can still garbage collect the resources it composes.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: platform-delete-protection.platform.logisticsonline.nl
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["platform.logisticsonline.nl"]
+        apiVersions: ["*"]
+        operations: ["DELETE"]
+        resources: ["platforms"]
+  validations:
+    # request.options holds the DeleteOptions. It is untyped in CEL, so check before reading.
+    - expression: >-
+        has(oldObject.metadata.annotations) &&
+        'platform.logisticsonline.nl/allow-delete' in oldObject.metadata.annotations &&
+        oldObject.metadata.annotations['platform.logisticsonline.nl/allow-delete'] == 'true' &&
+        has(request.options) && request.options != null &&
+        has(request.options.propagationPolicy) &&
+        request.options.propagationPolicy == 'Foreground'
+      message: >-
+        Deleting a Platform needs the annotation platform.logisticsonline.nl/allow-delete=true and
+        foreground cascading deletion (kubectl delete --cascade=foreground).
+      messageExpression: >-
+        'Deleting a Platform destroys its cluster and network. Run: kubectl annotate platform ' +
+        request.name + ' -n ' + request.namespace +
+        ' platform.logisticsonline.nl/allow-delete=true && kubectl delete platform ' +
+        request.name + ' -n ' + request.namespace + ' --cascade=foreground'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: platform-delete-protection.platform.logisticsonline.nl
+spec:
+  policyName: platform-delete-protection.platform.logisticsonline.nl
+  validationActions: [Deny]
+---
+# Deleting the namespace would not delete the Platform objects (the policy above refuses), but it
+# would delete everything they compose, which destroys the cloud resources. Refuse that too.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: platforms-namespace-protection.platform.logisticsonline.nl
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: platforms-namespace-only
+      expression: "request.name == 'platforms'"
+  validations:
+    - expression: >-
+        has(oldObject.metadata.annotations) &&
+        'platform.logisticsonline.nl/allow-delete' in oldObject.metadata.annotations &&
+        oldObject.metadata.annotations['platform.logisticsonline.nl/allow-delete'] == 'true'
+      message: >-
+        The platforms namespace holds every managed platform. Delete the platforms one by one first,
+        then annotate the namespace with platform.logisticsonline.nl/allow-delete=true.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: platforms-namespace-protection.platform.logisticsonline.nl
+spec:
+  policyName: platforms-namespace-protection.platform.logisticsonline.nl
+  validationActions: [Deny]
+---
+# Cloud resource names come from the object name alone, so two objects with the same name in
+# different namespaces would share, and delete, the same cluster. Allow one namespace only.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: platforms-namespace-only.platform.logisticsonline.nl
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["platform.logisticsonline.nl"]
+        apiVersions: ["*"]
+        operations: ["CREATE"]
+        resources: ["platforms", "networks", "clusters", "fluxbootstraps", "dnszones", "externaldnses", "certmanagers", "nodescalings", "secretsaccesses"]
+  validations:
+    - expression: "request.namespace == 'platforms'"
+      message: "These resources may only be created in the platforms namespace."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: platforms-namespace-only.platform.logisticsonline.nl
+spec:
+  policyName: platforms-namespace-only.platform.logisticsonline.nl
+  validationActions: [Deny]
+---
+# Deleting a module resource by hand destroys what it manages; for FluxBootstrap that includes every
+# workload Flux installed on the child. The garbage collector and Crossplane must still be able to,
+# so that deleting an approved Platform works.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: module-delete-protection.platform.logisticsonline.nl
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["platform.logisticsonline.nl"]
+        apiVersions: ["*"]
+        operations: ["DELETE"]
+        resources: ["networks", "clusters", "fluxbootstraps", "dnszones", "externaldnses", "certmanagers", "nodescalings", "secretsaccesses"]
+  matchConditions:
+    - name: not-a-controller
+      expression: >-
+        !(request.userInfo.username.startsWith('system:serviceaccount:kube-system:') ||
+        request.userInfo.username.startsWith('system:serviceaccount:crossplane-system:') ||
+        request.userInfo.username == 'system:kube-controller-manager')
+  validations:
+    - expression: >-
+        has(oldObject.metadata.annotations) &&
+        'platform.logisticsonline.nl/allow-delete' in oldObject.metadata.annotations &&
+        oldObject.metadata.annotations['platform.logisticsonline.nl/allow-delete'] == 'true'
+      message: >-
+        This destroys cloud or cluster resources. Delete the Platform instead, or annotate the object
+        with platform.logisticsonline.nl/allow-delete=true.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: module-delete-protection.platform.logisticsonline.nl
+spec:
+  policyName: module-delete-protection.platform.logisticsonline.nl
+  validationActions: [Deny]

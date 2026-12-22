@@ -1,0 +1,68 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: fluxbootstraps.platform.logisticsonline.nl
+spec:
+  scope: Namespaced
+  group: platform.logisticsonline.nl
+  names:
+    kind: FluxBootstrap
+    plural: fluxbootstraps
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name != 'core'"
+              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
+              message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
+          properties:
+            spec:
+              type: object
+              required: [provider, kubeconfigSecretRef, gitops]
+              properties:
+                provider:
+                  type: string
+                  enum: [aws]
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "provider is immutable"
+                kubeconfigSecretRef:
+                  type: object
+                  required: [name, key]
+                  properties:
+                    name:
+                      type: string
+                    key:
+                      type: string
+                gitops:
+                  type: object
+                  required: [url, path, secretName]
+                  properties:
+                    url:
+                      type: string
+                    branch:
+                      type: string
+                      default: main
+                    path:
+                      type: string
+                    secretName:
+                      type: string
+                      description: "Secret in this namespace with keys identity and known_hosts."
+                platformVars:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  default: {}
+                fluxChartVersion:
+                  type: string
+                  default: "2.20.0"
+            status:
+              type: object
+              properties:
+                installed:
+                  type: boolean

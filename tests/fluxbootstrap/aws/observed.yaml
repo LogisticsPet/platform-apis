@@ -1,0 +1,226 @@
+# Everything is up and ready: expect every object and status.installed true.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: demo-aws
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-kubernetes
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: demo-aws
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-helm
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+  name: demo-aws-flux
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: flux
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-git-auth
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: flux-git-auth
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-platform-vars
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: platform-vars
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-git-repository
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: flux-git-repository
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-root-kustomization
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: flux-root-kustomization
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-release-uses-helm-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: release-uses-helm-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-git-auth-uses-k8s-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: git-auth-uses-k8s-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-vars-uses-k8s-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: vars-uses-k8s-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-repository-uses-k8s-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: repository-uses-k8s-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-root-uses-k8s-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: root-uses-k8s-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-repository-uses-flux
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: repository-uses-flux
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-root-uses-flux
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: root-uses-flux
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-root-uses-git-auth
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: root-uses-git-auth
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-root-uses-vars
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: root-uses-vars
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-root-uses-repository
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: root-uses-repository
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'

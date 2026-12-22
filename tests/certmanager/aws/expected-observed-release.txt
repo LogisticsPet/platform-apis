@@ -1,0 +1,14 @@
+Object issuer
+PodIdentityAssociation pod-identity
+ProviderConfig provider-config-helm
+ProviderConfig provider-config-kubernetes
+Release release
+Role role
+RolePolicy role-policy
+Usage issuer-uses-k8s-config
+Usage issuer-uses-release
+Usage pod-identity-uses-role
+Usage release-uses-helm-config
+Usage release-uses-pod-identity
+Usage release-uses-role-policy
+Usage role-policy-uses-role

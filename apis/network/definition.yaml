@@ -1,0 +1,67 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: networks.platform.logisticsonline.nl
+spec:
+  scope: Namespaced
+  group: platform.logisticsonline.nl
+  names:
+    kind: Network
+    plural: networks
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name != 'core'"
+              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
+              message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
+          properties:
+            spec:
+              type: object
+              required: [provider, region, cidr]
+              properties:
+                provider:
+                  type: string
+                  enum: [aws]
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "provider is immutable"
+                region:
+                  type: string
+                  description: "AWS region, e.g. eu-central-1."
+                  pattern: "^[a-z0-9-]{3,32}$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "region is immutable"
+                cidr:
+                  type: string
+                  description: "A private /16. Subnets are derived from it."
+                  pattern: "^(10\\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|172\\.(1[6-9]|2[0-9]|3[01])|192\\.168)\\.0\\.0/16$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "cidr is immutable"
+            status:
+              type: object
+              properties:
+                aws:
+                  type: object
+                  properties:
+                    vpcId:
+                      type: string
+                    privateSubnetIds:
+                      type: array
+                      items:
+                        type: string
+                    publicSubnetIds:
+                      type: array
+                      items:
+                        type: string
+                    intraSubnetIds:
+                      type: array
+                      items:
+                        type: string

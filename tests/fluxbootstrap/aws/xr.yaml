@@ -1,0 +1,18 @@
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: demo-aws
+  namespace: default
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: flux-git-auth
+  platformVars:
+    ENV_PREFIX: demo-aws
+    CLUSTER_NAME: demo-aws-eks
+    REGION: eu-central-1

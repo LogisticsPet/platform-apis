@@ -1,0 +1,10 @@
+PodIdentityAssociation pod-identity
+ProviderConfig provider-config-helm
+Release release
+Role role
+RolePolicy role-policy
+Usage pod-identity-uses-role
+Usage release-uses-helm-config
+Usage release-uses-pod-identity
+Usage release-uses-role-policy
+Usage role-policy-uses-role

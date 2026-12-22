@@ -1,0 +1,14 @@
+# This repository. The fleet tier uses the control plane's existing flux-system source (gitops-seed).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: platform-apis
+  namespace: flux-system
+spec:
+  interval: 1m0s
+  url: ssh://git@github.com/LogisticsPet/platform-apis
+  ref:
+    branch: main
+  secretRef:
+    # Its own deploy key: GitHub does not accept one deploy key on two repositories.
+    name: platform-apis-git-auth

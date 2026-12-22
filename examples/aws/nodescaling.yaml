@@ -1,0 +1,23 @@
+# Adds the "platform" node pool to an existing EKS Auto Mode cluster. The kubeconfig Secret is the
+# one Cluster writes. Delete with --cascade=foreground, and before the cluster itself: deleting it
+# drains and terminates the pool's nodes.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: NodeScaling
+metadata:
+  name: demo-aws
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  size: small
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  aws:
+    # Cluster.status.aws and Network.status.aws.privateSubnetIds; replace with real values.
+    nodeRoleName: demo-aws-eks-eu-central-1-node
+    subnetIds:
+      - subnet-REPLACE-A
+      - subnet-REPLACE-B
+    clusterSecurityGroupId: sg-REPLACE

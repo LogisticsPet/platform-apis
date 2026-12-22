@@ -1,0 +1,15 @@
+# aws takes the bare hosted zone ID.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: ExternalDNS
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  zoneName: logisticsonline.nl
+  zoneId: "/hostedzone/Z0123456789ABCDEFGHIJ"

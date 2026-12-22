@@ -1,0 +1,14 @@
+# Only aws.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: SecretsAccess
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: gcp
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  secretsRegion: eu-central-1

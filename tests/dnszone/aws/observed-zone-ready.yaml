@@ -1,0 +1,26 @@
+# The zone is ready: its name servers are known.
+apiVersion: route53.aws.m.upbound.io/v1beta1
+kind: Zone
+metadata:
+  name: dev-dnszone
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: zone
+status:
+  atProvider:
+    id: "Z0123456789ABCDEFGHIJ"
+    zoneId: Z0123456789ABCDEFGHIJ
+    nameServers:
+    - ns-512.awsdns-00.net
+    - ns-1.awsdns-00.com
+    - ns-1536.awsdns-00.co.uk
+    - ns-1024.awsdns-00.org
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'

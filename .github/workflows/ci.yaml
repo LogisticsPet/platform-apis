@@ -1,0 +1,32 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: render and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install crossplane CLI
+        env:
+          VERSION: v2.5.1
+          # From https://cli.crossplane.io/stable/v2.5.1/bin/linux_amd64/crossplane.sha256
+          SHA256: 00e56a7a40750d8e6d54c9d9d50bf44a22042f9fb2c27435bebabfbe566d9edb
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/crossplane" "https://cli.crossplane.io/stable/$VERSION/bin/linux_amd64/crossplane"
+          echo "$SHA256  $RUNNER_TEMP/crossplane" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/crossplane"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: bash hack/test.sh

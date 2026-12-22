@@ -1,0 +1,291 @@
+# SecretsAccess: External Secrets Operator on a child cluster, allowed to read that platform's secrets
+# from AWS Secrets Manager, and the ClusterSecretStore aws-secrets-manager. The readable prefix is
+# always logistics/platforms/<XR name>/: it comes from the XR name and is deliberately not an input.
+#
+# The IAM role is bound to the ServiceAccount with EKS Pod Identity.
+#
+# Creation order: the identity and its permissions, then the Helm Release (Pod Identity credentials are
+# injected when a pod is created, so a pod that starts early never gets them), then the
+# ClusterSecretStore (its CRD comes with the Release). Crossplane DELETES a composed resource that
+# disappears from desired state, so a resource that exists stays rendered even when the data it waited
+# for is momentarily missing.
+#
+# Deletion order, enforced by Usages ("A -> B" means B waits until A is gone):
+#   ClusterSecretStore -> Release, Kubernetes ProviderConfig
+#   Release            -> Helm ProviderConfig, identity permissions
+#   permissions        -> the IAM Role
+#
+# The CRDs are kept on uninstall: removing them would delete every ExternalSecret on the child, and
+# their finalizers can no longer be handled once the controller is gone.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: secretsaccesses.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: SecretsAccess
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- define "isReady" -}}
+              {{- range dig "resource" "status" "conditions" list . -}}
+                {{- if and (eq .type "Ready") (eq .status "True") }}true{{ end -}}
+              {{- end -}}
+            {{- end -}}
+
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $base := printf "%s-secretsaccess" $name }}
+            {{- $app := "external-secrets" }}
+            {{- $tags := dict "managed-by" "crossplane" "platform" $name }}
+            {{- /* IAM role names are account-global, so they carry the region. */}}
+            {{- $roleName := printf "%s-%s-secrets" $spec.clusterName $spec.region }}
+            {{- $identityIds := list "role" "role-policy" "pod-identity" }}
+            {{- $identityReady := true }}
+            {{- range $id := $identityIds }}
+              {{- if not (include "isReady" (index $observed $id | default dict)) }}
+                {{- $identityReady = false }}
+              {{- end }}
+            {{- end }}
+            {{- $renderRelease := or $identityReady (hasKey $observed "release") }}
+
+            {{- /* This platform's own secrets and nothing else: no ListSecrets, no other prefix. */}}
+            {{- $policy := dict "Version" "2012-10-17" "Statement" (list
+                  (dict "Effect" "Allow"
+                        "Action" (list
+                              "secretsmanager:GetSecretValue"
+                              "secretsmanager:DescribeSecret"
+                              "secretsmanager:ListSecretVersionIds"
+                              "secretsmanager:GetResourcePolicy")
+                        "Resource" (printf "arn:aws:secretsmanager:%s:*:secret:logistics/platforms/%s/*" $spec.secretsRegion $name))) }}
+            ---
+            apiVersion: helm.m.crossplane.io/v1beta1
+            kind: ProviderConfig
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-helm
+                # A ProviderConfig has no Ready condition.
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: ProviderConfig
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-kubernetes
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: Role
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: role
+                crossplane.io/external-name: {{ $roleName }}
+            spec:
+              forProvider:
+                assumeRolePolicy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                      "Effect": "Allow",
+                      "Principal": {"Service": "pods.eks.amazonaws.com"},
+                      "Action": ["sts:AssumeRole", "sts:TagSession"]
+                    }]
+                  }
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: RolePolicy
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: role-policy
+            spec:
+              forProvider:
+                roleRef:
+                  name: {{ $base }}
+                policy: {{ $policy | toJson | quote }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: eks.aws.m.upbound.io/v1beta1
+            kind: PodIdentityAssociation
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: pod-identity
+            spec:
+              forProvider:
+                region: {{ $spec.region }}
+                clusterName: {{ $spec.clusterName }}
+                namespace: {{ $app }}
+                serviceAccount: {{ $app }}
+                roleArnRef:
+                  name: {{ $base }}
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- if $renderRelease }}
+            {{- $resources := dict
+                  "requests" (dict "cpu" "50m" "memory" "64Mi")
+                  "limits" (dict "cpu" "200m" "memory" "256Mi") }}
+            {{- $values := dict
+                  "installCRDs" true
+                  "crds" (dict "annotations" (dict "helm.sh/resource-policy" "keep"))
+                  "serviceAccount" (dict "name" $app)
+                  "resources" $resources
+                  "webhook" (dict "resources" $resources)
+                  "certController" (dict "resources" $resources) }}
+            ---
+            apiVersion: helm.m.crossplane.io/v1beta1
+            kind: Release
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: release
+                # Helm release name on the child cluster.
+                crossplane.io/external-name: {{ $app }}
+            spec:
+              forProvider:
+                chart:
+                  name: external-secrets
+                  repository: https://charts.external-secrets.io
+                  version: {{ $spec.chartVersion | quote }}
+                namespace: {{ $app }}
+                wait: true
+                # Shorter than the life of an EKS token, which is read once per run.
+                waitTimeout: 5m
+                values: {{ $values | toJson }}
+              rollbackLimit: 3
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $base }}
+            {{- end }}
+            {{- /* The CRD comes with the Release. Once the store exists it stays. */}}
+            {{- $releaseReady := include "isReady" (index $observed "release" | default dict) }}
+            {{- $renderStore := or (ne $releaseReady "") (hasKey $observed "store") }}
+            {{- if $renderStore }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $base }}-store
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: store
+            spec:
+              # Ready when External Secrets has validated the store, which needs the AWS credentials.
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: external-secrets.io/v1
+                  kind: ClusterSecretStore
+                  metadata:
+                    name: aws-secrets-manager
+                  spec:
+                    # No auth block: the controller uses its Pod Identity credentials.
+                    provider:
+                      aws:
+                        service: SecretsManager
+                        region: {{ $spec.secretsRegion }}
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $base }}
+            {{- end }}
+            {{- /* Deletion order. "of" cannot be deleted while "by" exists. */}}
+            {{- $helmConfig := dict "api" "helm.m.crossplane.io/v1beta1" "kind" "ProviderConfig" "name" $base }}
+            {{- $k8sConfig := dict "api" "kubernetes.m.crossplane.io/v1alpha1" "kind" "ProviderConfig" "name" $base }}
+            {{- $release := dict "api" "helm.m.crossplane.io/v1beta1" "kind" "Release" "name" $base }}
+            {{- $store := dict "api" "kubernetes.m.crossplane.io/v1alpha1" "kind" "Object" "name" (printf "%s-store" $base) }}
+            {{- $role := dict "api" "iam.aws.m.upbound.io/v1beta1" "kind" "Role" "name" $base }}
+            {{- $rolePolicy := dict "api" "iam.aws.m.upbound.io/v1beta1" "kind" "RolePolicy" "name" $base }}
+            {{- $podIdentity := dict "api" "eks.aws.m.upbound.io/v1beta1" "kind" "PodIdentityAssociation" "name" $base }}
+            {{- $usages := list
+                  (dict "id" "release-uses-helm-config" "of" $helmConfig "by" $release "when" $renderRelease)
+                  (dict "id" "store-uses-k8s-config" "of" $k8sConfig "by" $store "when" $renderStore)
+                  (dict "id" "store-uses-release" "of" $release "by" $store "when" $renderStore)
+                  (dict "id" "role-policy-uses-role" "of" $role "by" $rolePolicy "when" true)
+                  (dict "id" "pod-identity-uses-role" "of" $role "by" $podIdentity "when" true)
+                  (dict "id" "release-uses-role-policy" "of" $rolePolicy "by" $release "when" $renderRelease)
+                  (dict "id" "release-uses-pod-identity" "of" $podIdentity "by" $release "when" $renderRelease) }}
+            {{- range $u := $usages }}
+            {{- if or $u.when (hasKey $observed $u.id) }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $base }}-{{ $u.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $u.id }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: {{ $u.of.api }}
+                kind: {{ $u.of.kind }}
+                resourceRef:
+                  name: {{ $u.of.name }}
+              by:
+                apiVersion: {{ $u.by.api }}
+                kind: {{ $u.by.kind }}
+                resourceRef:
+                  name: {{ $u.by.name }}
+            {{- end }}
+            {{- end }}
+
+            {{- $installed := true }}
+            {{- range $id := concat $identityIds (list "release" "store") }}
+              {{- if not (include "isReady" (index $observed $id | default dict)) }}
+                {{- $installed = false }}
+              {{- end }}
+            {{- end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            {{- if not (and $renderRelease $renderStore) }}
+            metadata:
+              annotations:
+                # auto-ready only sees what is rendered, and not everything is yet.
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- end }}
+            status:
+              installed: {{ $installed }}
+            {{- end }}
+
+    - step: auto-ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

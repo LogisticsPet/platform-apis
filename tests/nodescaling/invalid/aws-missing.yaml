@@ -1,0 +1,13 @@
+# spec.aws is required when provider is aws.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: NodeScaling
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-eks
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
