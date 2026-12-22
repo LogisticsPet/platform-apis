@@ -1,0 +1,17 @@
+Object flux-git-auth
+Object flux-git-repository
+Object flux-root-kustomization
+Object platform-vars
+ProviderConfig provider-config-helm
+ProviderConfig provider-config-kubernetes
+Release flux
+Usage git-auth-uses-k8s-config
+Usage release-uses-helm-config
+Usage repository-uses-flux
+Usage repository-uses-k8s-config
+Usage root-uses-flux
+Usage root-uses-git-auth
+Usage root-uses-k8s-config
+Usage root-uses-repository
+Usage root-uses-vars
+Usage vars-uses-k8s-config

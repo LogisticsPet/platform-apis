@@ -1,0 +1,500 @@
+# Every composed resource exists and is ready.
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: VPC
+metadata:
+  name: dev-vpc
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: vpc
+status:
+  atProvider:
+    id: vpc-0aaa
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: InternetGateway
+metadata:
+  name: dev-internet-gateway
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: internet-gateway
+status:
+  atProvider:
+    id: igw-0aaa
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-private-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-private-a
+status:
+  atProvider:
+    id: subnet-private-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-private-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-private-b
+status:
+  atProvider:
+    id: subnet-private-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-public-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-public-a
+status:
+  atProvider:
+    id: subnet-public-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-public-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-public-b
+status:
+  atProvider:
+    id: subnet-public-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-intra-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-intra-a
+status:
+  atProvider:
+    id: subnet-intra-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Subnet
+metadata:
+  name: dev-subnet-intra-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: subnet-intra-b
+status:
+  atProvider:
+    id: subnet-intra-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: EIP
+metadata:
+  name: dev-eip-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: eip-a
+status:
+  atProvider:
+    id: eipalloc-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: NATGateway
+metadata:
+  name: dev-nat-gateway-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: nat-gateway-a
+status:
+  atProvider:
+    id: nat-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: EIP
+metadata:
+  name: dev-eip-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: eip-b
+status:
+  atProvider:
+    id: eipalloc-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: NATGateway
+metadata:
+  name: dev-nat-gateway-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: nat-gateway-b
+status:
+  atProvider:
+    id: nat-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTable
+metadata:
+  name: dev-route-table-public
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-table-public
+status:
+  atProvider:
+    id: rtb-public
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTable
+metadata:
+  name: dev-route-table-intra
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-table-intra
+status:
+  atProvider:
+    id: rtb-intra
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTable
+metadata:
+  name: dev-route-table-private-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-table-private-a
+status:
+  atProvider:
+    id: rtb-private-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTable
+metadata:
+  name: dev-route-table-private-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-table-private-b
+status:
+  atProvider:
+    id: rtb-private-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-private-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-private-a
+status:
+  atProvider:
+    id: rtbassoc-private-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-private-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-private-b
+status:
+  atProvider:
+    id: rtbassoc-private-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-public-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-public-a
+status:
+  atProvider:
+    id: rtbassoc-public-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-public-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-public-b
+status:
+  atProvider:
+    id: rtbassoc-public-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-intra-a
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-intra-a
+status:
+  atProvider:
+    id: rtbassoc-intra-a
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: RouteTableAssociation
+metadata:
+  name: dev-rta-intra-b
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: rta-intra-b
+status:
+  atProvider:
+    id: rtbassoc-intra-b
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Route
+metadata:
+  name: dev-route-public-internet
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-public-internet
+status:
+  atProvider:
+    id: r-public-internet
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Route
+metadata:
+  name: dev-route-private-a-nat
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-private-a-nat
+status:
+  atProvider:
+    id: r-private-a-nat
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: ec2.aws.m.upbound.io/v1beta1
+kind: Route
+metadata:
+  name: dev-route-private-b-nat
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: route-private-b-nat
+status:
+  atProvider:
+    id: r-private-b-nat
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'

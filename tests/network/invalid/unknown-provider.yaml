@@ -1,0 +1,9 @@
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Network
+metadata:
+  name: dev
+  namespace: platforms
+spec:
+  provider: gcp
+  region: europe-west1
+  cidr: 10.1.0.0/16

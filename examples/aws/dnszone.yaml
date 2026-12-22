@@ -1,0 +1,11 @@
+# parentZoneId is a PLACEHOLDER: use the zone ID of the parent zone from the Cloudflare dashboard.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dns-demo
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dns-demo.logisticsonline.nl
+  parentZoneId: "00000000000000000000000000000000"

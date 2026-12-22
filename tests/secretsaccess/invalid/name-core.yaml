@@ -1,0 +1,14 @@
+# core is the control plane.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: SecretsAccess
+metadata:
+  name: core
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  secretsRegion: eu-central-1

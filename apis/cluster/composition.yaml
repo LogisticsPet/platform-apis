@@ -1,0 +1,273 @@
+# Cluster: EKS Auto Mode.
+#
+# Rule for conditional resources: Crossplane DELETES a composed resource that
+# disappears from desired state. A resource that waits for upstream data is
+# therefore rendered when the data is available OR the resource already exists,
+# falling back to its own observed spec. Status fields are sticky for the same
+# reason: consumers (Platform -> FluxBootstrap) must not lose them on a blip.
+#
+# Deletion order: protection.crossplane.io Usages keep IAM roles, policy
+# attachments alive until the cluster is gone. Explicit Usages are used instead of function-sequencer: the cluster has
+# many prerequisites (sequencer only protects adjacent pairs), and they stay
+# visible in render output without another pipeline step.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: clusters.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: Cluster
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- define "isReady" -}}
+              {{- range dig "status" "conditions" list . -}}
+                {{- if and (eq .type "Ready") (eq .status "True") }}true{{ end -}}
+              {{- end -}}
+            {{- end -}}
+
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $region := $spec.region }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $clusterName := printf "%s-eks" $name }}
+            {{- /* IAM role names are account-global, so they carry the region. */}}
+            {{- $clusterRoleName := printf "%s-%s-cluster" $clusterName $region }}
+            {{- $nodeRoleName := printf "%s-%s-node" $clusterName $region }}
+            {{- $clusterRoleRes := printf "%s-cluster" $clusterName }}
+            {{- $nodeRoleRes := printf "%s-node" $clusterName }}
+            {{- $tags := dict "managed-by" "crossplane" "platform" $name }}
+
+            {{- $cluster := dig "eks-cluster" "resource" dict $observed }}
+            {{- $auth := dig "cluster-auth" "resource" dict $observed }}
+            {{- $nodeRole := dig "node-role" "resource" dict $observed }}
+
+            {{- $nodeRoleArn := dig "status" "atProvider" "arn" "" $nodeRole }}
+            {{- if not $nodeRoleArn }}
+              {{- $nodeRoleArn = dig "spec" "forProvider" "computeConfig" "nodeRoleArn" "" $cluster }}
+            {{- end }}
+            {{- if not $nodeRoleArn }}
+              {{- $nodeRoleArn = dig "status" "atProvider" "computeConfig" "nodeRoleArn" "" $cluster }}
+            {{- end }}
+            {{- $renderCluster := or (not (empty $nodeRoleArn)) (not (empty $cluster)) }}
+
+            {{- /* Everything the EKS cluster needs for as long as it exists. */}}
+            {{- $used := list
+                  (dict "id" "cluster-role" "kind" "Role" "name" $clusterRoleRes)
+                  (dict "id" "node-role" "kind" "Role" "name" $nodeRoleRes) }}
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: Role
+            metadata:
+              name: {{ $clusterRoleRes }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster-role
+                crossplane.io/external-name: {{ $clusterRoleName }}
+            spec:
+              forProvider:
+                assumeRolePolicy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                      "Effect": "Allow",
+                      "Principal": {"Service": "eks.amazonaws.com"},
+                      "Action": ["sts:AssumeRole", "sts:TagSession"]
+                    }]
+                  }
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: Role
+            metadata:
+              name: {{ $nodeRoleRes }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: node-role
+                crossplane.io/external-name: {{ $nodeRoleName }}
+            spec:
+              forProvider:
+                assumeRolePolicy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                      "Effect": "Allow",
+                      "Principal": {"Service": "ec2.amazonaws.com"},
+                      "Action": "sts:AssumeRole"
+                    }]
+                  }
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+
+            {{- $attachments := list }}
+            {{- range $p := list "AmazonEKSClusterPolicy" "AmazonEKSComputePolicy" "AmazonEKSBlockStoragePolicy" "AmazonEKSLoadBalancingPolicy" "AmazonEKSNetworkingPolicy" }}
+              {{- $attachments = append $attachments (dict "role" "cluster" "roleRes" $clusterRoleRes "policy" $p) }}
+            {{- end }}
+            {{- range $p := list "AmazonEKSWorkerNodeMinimalPolicy" "AmazonEC2ContainerRegistryPullOnly" }}
+              {{- $attachments = append $attachments (dict "role" "node" "roleRes" $nodeRoleRes "policy" $p) }}
+            {{- end }}
+            {{- range $a := $attachments }}
+              {{- $id := printf "%s-policy-%s" $a.role (lower $a.policy) }}
+              {{- $resName := printf "%s-%s" $clusterName $id }}
+              {{- $used = append $used (dict "id" $id "kind" "RolePolicyAttachment" "name" $resName) }}
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: RolePolicyAttachment
+            metadata:
+              name: {{ $resName }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $id }}
+            spec:
+              forProvider:
+                policyArn: arn:aws:iam::aws:policy/{{ $a.policy }}
+                roleRef:
+                  name: {{ $a.roleRes }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+
+            {{- if $renderCluster }}
+            ---
+            apiVersion: eks.aws.m.upbound.io/v1beta1
+            kind: Cluster
+            metadata:
+              name: {{ $clusterName }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: eks-cluster
+                crossplane.io/external-name: {{ $clusterName }}
+            spec:
+              # No LateInitialize: it would pin the Kubernetes version into spec and then fight upgrades.
+              managementPolicies: [Observe, Create, Update, Delete]
+              forProvider:
+                region: {{ $region }}
+                roleArnRef:
+                  name: {{ $clusterRoleRes }}
+                accessConfig:
+                  authenticationMode: API
+                  bootstrapClusterCreatorAdminPermissions: true
+                bootstrapSelfManagedAddons: false
+                computeConfig:
+                  enabled: true
+                  nodePools:
+                    - general-purpose
+                  {{- with $nodeRoleArn }}
+                  nodeRoleArn: {{ . | quote }}
+                  {{- end }}
+                kubernetesNetworkConfig:
+                  elasticLoadBalancing:
+                    enabled: true
+                storageConfig:
+                  blockStorage:
+                    enabled: true
+                vpcConfig:
+                  endpointPrivateAccess: true
+                  endpointPublicAccess: true
+                  subnetIds: {{ $spec.network.aws.subnetIds | toJson }}
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+
+            {{- range $u := $used }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $clusterName }}-uses-{{ $u.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: usage-cluster-uses-{{ $u.id }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              of:
+                apiVersion: iam.aws.m.upbound.io/v1beta1
+                kind: {{ $u.kind }}
+                resourceRef:
+                  name: {{ $u.name }}
+              by:
+                apiVersion: eks.aws.m.upbound.io/v1beta1
+                kind: Cluster
+                resourceRef:
+                  name: {{ $clusterName }}
+              replayDeletion: true
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: eks.aws.m.upbound.io/v1beta1
+            kind: ClusterAuth
+            metadata:
+              name: {{ $clusterName }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster-auth
+            spec:
+              forProvider:
+                region: {{ $region }}
+                clusterName: {{ $clusterName }}
+                refreshPeriod: 5m0s
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+              writeConnectionSecretToRef:
+                name: {{ $name }}-kubeconfig
+
+            {{- /* XR status: observed value first, else keep what was published. */}}
+            {{- $status := dict }}
+            {{- $aws := dict }}
+
+            {{- $published := dig "status" "clusterName" "" $xr }}
+            {{- if dig "status" "atProvider" "arn" "" $cluster }}{{ $published = $clusterName }}{{ end }}
+            {{- with $published }}{{ $_ := set $status "clusterName" . }}{{ end }}
+
+            {{- $endpoint := dig "status" "atProvider" "endpoint" "" $cluster | default (dig "status" "endpoint" "" $xr) }}
+            {{- with $endpoint }}{{ $_ := set $status "endpoint" . }}{{ end }}
+
+            {{- $issuer := "" }}
+            {{- range dig "status" "atProvider" "identity" list $cluster }}
+              {{- range .oidc }}{{ $issuer = .issuer }}{{ end }}
+            {{- end }}
+            {{- $issuer = $issuer | default (dig "status" "oidcIssuerUrl" "" $xr) }}
+            {{- with $issuer }}{{ $_ := set $status "oidcIssuerUrl" . }}{{ end }}
+
+            {{- $roleName := dig "status" "aws" "nodeRoleName" "" $xr }}
+            {{- if dig "status" "atProvider" "arn" "" $nodeRole }}
+              {{- $roleName = dig "metadata" "annotations" (dict) $nodeRole | dig "crossplane.io/external-name" $nodeRoleName }}
+            {{- end }}
+            {{- with $roleName }}{{ $_ := set $aws "nodeRoleName" . }}{{ end }}
+
+            {{- $sg := dig "status" "atProvider" "vpcConfig" "clusterSecurityGroupId" "" $cluster | default (dig "status" "aws" "clusterSecurityGroupId" "" $xr) }}
+            {{- with $sg }}{{ $_ := set $aws "clusterSecurityGroupId" . }}{{ end }}
+            {{- if $aws }}{{ $_ := set $status "aws" $aws }}{{ end }}
+
+            {{- $secretRef := dig "status" "kubeconfigSecretRef" dict $xr }}
+            {{- if and (include "isReady" $cluster) (include "isReady" $auth) }}
+              {{- $secretRef = dict "name" (printf "%s-kubeconfig" $name) "key" "kubeconfig" }}
+            {{- end }}
+            {{- with $secretRef }}{{ $_ := set $status "kubeconfigSecretRef" . }}{{ end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            {{- if not $renderCluster }}
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- end }}
+            status: {{ $status | toJson }}
+            {{- end }}
+
+    - step: auto-ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

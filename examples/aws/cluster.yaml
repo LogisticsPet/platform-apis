@@ -1,0 +1,16 @@
+# Usually created by a Platform, which fills spec.network from a Network.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  size: small
+  network:
+    aws:
+      # Private subnets in two zones; replace with real IDs.
+      subnetIds:
+        - subnet-REPLACE-A
+        - subnet-REPLACE-B

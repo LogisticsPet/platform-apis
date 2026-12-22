@@ -1,0 +1,10 @@
+# Rejected: network.aws is required for aws.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  network: {}

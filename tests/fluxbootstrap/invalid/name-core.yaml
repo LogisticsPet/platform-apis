@@ -1,0 +1,15 @@
+# core is the control plane itself.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: core
+  namespace: default
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: flux-git-auth

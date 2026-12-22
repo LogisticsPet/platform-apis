@@ -1,0 +1,82 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: nodescalings.platform.logisticsonline.nl
+spec:
+  scope: Namespaced
+  group: platform.logisticsonline.nl
+  names:
+    kind: NodeScaling
+    plural: nodescalings
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name != 'core'"
+              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
+              message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
+          properties:
+            spec:
+              type: object
+              required: [provider, region, clusterName, kubeconfigSecretRef]
+              x-kubernetes-validations:
+                - rule: "self.provider != 'aws' || has(self.aws)"
+                  message: "aws is required when provider is aws"
+              properties:
+                provider:
+                  type: string
+                  enum: [aws]
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "provider is immutable"
+                region:
+                  type: string
+                  description: "AWS region, e.g. eu-central-1."
+                  pattern: "^[a-z0-9-]{3,32}$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "region is immutable"
+                clusterName:
+                  type: string
+                  minLength: 1
+                kubeconfigSecretRef:
+                  type: object
+                  required: [name, key]
+                  properties:
+                    name:
+                      type: string
+                    key:
+                      type: string
+                size:
+                  type: string
+                  enum: [small, medium, large]
+                  default: small
+                  description: "Upper bound of the node pool: small 32 vCPU/128Gi, medium 100/400Gi, large 400/1600Gi."
+                aws:
+                  type: object
+                  description: "Cluster.status.aws and Network.status.aws.privateSubnetIds."
+                  required: [nodeRoleName, subnetIds, clusterSecurityGroupId]
+                  properties:
+                    nodeRoleName:
+                      type: string
+                      description: "Name (not ARN) of the node role the EKS cluster was created with."
+                      minLength: 1
+                    subnetIds:
+                      type: array
+                      minItems: 1
+                      items:
+                        type: string
+                        minLength: 1
+                    clusterSecurityGroupId:
+                      type: string
+                      minLength: 1
+            status:
+              type: object
+              properties:
+                installed:
+                  type: boolean

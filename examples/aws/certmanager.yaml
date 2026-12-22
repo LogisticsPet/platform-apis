@@ -1,0 +1,24 @@
+# Platform composes this for you. Apply it by hand only to put cert-manager and the ClusterIssuer acme-cert-issuer
+# on a cluster whose kubeconfig Secret already exists.
+#
+# Replace zoneId with real values.
+# The acme server below is the Let's Encrypt staging one: its certificates are not trusted.
+#
+# Delete with --cascade=foreground, and before the cluster itself.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: CertManager
+metadata:
+  name: demo-aws
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  zoneName: demo-aws.logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: platform@logisticsonline.nl

@@ -1,0 +1,199 @@
+# Adds a node pool named "platform" to a child cluster: NodeClass + NodePool on EKS Auto Mode.
+# render-aws composes the two Objects, "render" composes the rest.
+#
+# The built-in general-purpose pool is left alone. Ours has
+# weight 10 (theirs have none), so Karpenter tries it first. spec.size limits this pool only: once
+# it is full, pods still go to the built-in pools, so it is not a cap on the cluster.
+#
+# EKS access entry: the NodeClass uses the role the cluster was created with (computeConfig), for
+# which EKS already made an access entry with AmazonEKSAutoNodePolicy. Another role would need its own.
+#
+# Everything is rendered from spec alone. Observed state never decides whether a resource exists:
+# Crossplane deletes whatever disappears from desired state.
+#
+# Deletion order, enforced by Usages ("A -> B" means B waits until A is gone):
+#   NodePool  -> NodeClass
+#   Objects   -> ProviderConfig
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: nodescalings.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: NodeScaling
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $sizes := dict
+                  "small" (dict "cpu" "32" "memory" "128Gi")
+                  "medium" (dict "cpu" "100" "memory" "400Gi")
+                  "large" (dict "cpu" "400" "memory" "1600Gi") }}
+            {{- $limits := index $sizes ($spec.size | default "small") }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $name }}-node-class
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: node-class
+            spec:
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: eks.amazonaws.com/v1
+                  kind: NodeClass
+                  metadata:
+                    # "default" belongs to EKS itself.
+                    name: platform
+                  spec:
+                    role: {{ $spec.aws.nodeRoleName | quote }}
+                    subnetSelectorTerms:
+                      {{- range $id := $spec.aws.subnetIds }}
+                      - id: {{ $id | quote }}
+                      {{- end }}
+                    securityGroupSelectorTerms:
+                      - id: {{ $spec.aws.clusterSecurityGroupId | quote }}
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}-nodescaling
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $name }}-node-pool
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: node-pool
+            spec:
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: karpenter.sh/v1
+                  kind: NodePool
+                  metadata:
+                    name: platform
+                  spec:
+                    weight: 10
+                    template:
+                      spec:
+                        nodeClassRef:
+                          group: eks.amazonaws.com
+                          kind: NodeClass
+                          name: platform
+                        requirements:
+                          - key: karpenter.sh/capacity-type
+                            operator: In
+                            values: ["on-demand"]
+                          - key: kubernetes.io/arch
+                            operator: In
+                            values: ["amd64"]
+                          - key: eks.amazonaws.com/instance-category
+                            operator: In
+                            values: ["m", "c", "r"]
+                          - key: eks.amazonaws.com/instance-generation
+                            operator: Gt
+                            values: ["4"]
+                          - key: eks.amazonaws.com/instance-size
+                            operator: In
+                            values: ["large", "xlarge", "2xlarge", "4xlarge"]
+                    limits:
+                      cpu: {{ $limits.cpu | quote }}
+                      memory: {{ $limits.memory }}
+                    disruption:
+                      # Nodes are removed only once empty, to avoid moving running pods.
+                      consolidationPolicy: WhenEmpty
+                      consolidateAfter: 15m
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}-nodescaling
+            {{- end }}
+
+    - step: render
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $k8sApi := "kubernetes.m.crossplane.io/v1alpha1" }}
+            ---
+            apiVersion: {{ $k8sApi }}
+            kind: ProviderConfig
+            metadata:
+              name: {{ $name }}-nodescaling
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-kubernetes
+                # A ProviderConfig has no Ready condition.
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $xr.metadata.namespace }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+
+            {{- /* Deletion order. "of" cannot be deleted while "by" exists. */}}
+            {{- $config := dict "kind" "ProviderConfig" "name" (printf "%s-nodescaling" $name) }}
+            {{- $class := dict "kind" "Object" "name" (printf "%s-node-class" $name) }}
+            {{- $pool := dict "kind" "Object" "name" (printf "%s-node-pool" $name) }}
+            {{- range $u := list
+                  (dict "id" "node-class-uses-provider-config" "of" $config "by" $class)
+                  (dict "id" "node-pool-uses-provider-config" "of" $config "by" $pool)
+                  (dict "id" "node-pool-uses-node-class" "of" $class "by" $pool) }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $name }}-{{ $u.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $u.id }}
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: {{ $k8sApi }}
+                kind: {{ $u.of.kind }}
+                resourceRef:
+                  name: {{ $u.of.name }}
+              by:
+                apiVersion: {{ $k8sApi }}
+                kind: {{ $u.by.kind }}
+                resourceRef:
+                  name: {{ $u.by.name }}
+            {{- end }}
+
+            {{- $installed := true }}
+            {{- range $id := list "node-class" "node-pool" }}
+            {{- if ne (toString (getResourceCondition "Ready" (index $observed $id | default dict)).Status) "True" }}
+            {{- $installed = false }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            status:
+              installed: {{ $installed }}
+
+    - step: ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

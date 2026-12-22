@@ -1,0 +1,15 @@
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Platform
+metadata:
+  name: dev
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  cidr: 10.1.0.0/16
+  externalDns:
+    enabled: false
+  certManager:
+    enabled: false
+  secrets:
+    enabled: false

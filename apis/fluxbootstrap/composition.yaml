@@ -1,0 +1,306 @@
+# Installs Flux on a child cluster and points it at a git repo.
+#
+# A single render step: it needs only a plain kubeconfig, so there is nothing
+# cloud-specific to switch on.
+#
+# Requires provider-kubernetes to run with --sanitize-secrets. Without it the
+# git private key is stored in the git-auth Object's spec and status.
+#
+# Creation order: ProviderConfigs and the Flux Release first, the objects that
+# need Flux CRDs or the flux-system namespace once the Release is ready. An
+# object that already exists stays in desired state whatever the Release does,
+# because Crossplane deletes composed resources that disappear from it.
+#
+# Deletion order, enforced by Usages ("A -> B" means B waits until A is gone):
+#   root Kustomization -> GitRepository, platform-vars, git-auth, Flux Release
+#   GitRepository      -> Flux Release
+#   Objects            -> Kubernetes ProviderConfig
+#   Flux Release       -> Helm ProviderConfig
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: fluxbootstraps.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: FluxBootstrap
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $releaseReady := eq (toString (getResourceCondition "Ready" (index $observed "flux" | default dict)).Status) "True" }}
+
+            {{- /* Render an object once Flux is ready, and keep rendering it from then on. */}}
+            {{- $gitAuth := or $releaseReady (hasKey $observed "flux-git-auth") }}
+            {{- $vars := or $releaseReady (hasKey $observed "platform-vars") }}
+            {{- $repository := or $releaseReady (hasKey $observed "flux-git-repository") }}
+            {{- $root := or $releaseReady (hasKey $observed "flux-root-kustomization") }}
+
+            {{- $k8sApi := "kubernetes.m.crossplane.io/v1alpha1" }}
+            {{- $helmApi := "helm.m.crossplane.io/v1beta1" }}
+            ---
+            apiVersion: {{ $k8sApi }}
+            kind: ProviderConfig
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-kubernetes
+                # A ProviderConfig has no Ready condition.
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: {{ $helmApi }}
+            kind: ProviderConfig
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-helm
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: {{ $helmApi }}
+            kind: Release
+            metadata:
+              name: {{ $name }}-flux
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux
+                # Helm release name on the child cluster.
+                crossplane.io/external-name: flux2
+            spec:
+              forProvider:
+                chart:
+                  name: flux2
+                  repository: https://fluxcd-community.github.io/helm-charts
+                  version: {{ $spec.fluxChartVersion | quote }}
+                namespace: flux-system
+                wait: true
+                # Shorter than the life of an EKS token, which is read once per run.
+                waitTimeout: 5m
+                values:
+                  # Image automation needs a registry identity, which is
+                  # not provisioned here.
+                  imageAutomationController:
+                    create: false
+                  imageReflectionController:
+                    create: false
+              rollbackLimit: 3
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}
+
+            {{- if $gitAuth }}
+            ---
+            # The key material is copied by the provider, from the Secret on the
+            # control plane straight to the child. It never passes through here.
+            apiVersion: {{ $k8sApi }}
+            kind: Object
+            metadata:
+              name: {{ $name }}-git-auth
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux-git-auth
+            spec:
+              references:
+                - patchesFrom:
+                    apiVersion: v1
+                    kind: Secret
+                    namespace: {{ $ns }}
+                    name: {{ $spec.gitops.secretName | quote }}
+                    fieldPath: data.identity
+                  toFieldPath: data.identity
+                - patchesFrom:
+                    apiVersion: v1
+                    kind: Secret
+                    namespace: {{ $ns }}
+                    name: {{ $spec.gitops.secretName | quote }}
+                    fieldPath: data.known_hosts
+                  toFieldPath: data.known_hosts
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: Secret
+                  metadata:
+                    name: flux-git-auth
+                    namespace: flux-system
+                  type: Opaque
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}
+            {{- end }}
+
+            {{- if $vars }}
+            ---
+            apiVersion: {{ $k8sApi }}
+            kind: Object
+            metadata:
+              name: {{ $name }}-platform-vars
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: platform-vars
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: ConfigMap
+                  metadata:
+                    name: platform-vars
+                    namespace: flux-system
+                  {{- with $spec.platformVars }}
+                  data:
+                    {{- toYaml . | nindent 20 }}
+                  {{- end }}
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}
+            {{- end }}
+
+            {{- if $repository }}
+            ---
+            apiVersion: {{ $k8sApi }}
+            kind: Object
+            metadata:
+              name: {{ $name }}-git-repository
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux-git-repository
+            spec:
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: source.toolkit.fluxcd.io/v1
+                  kind: GitRepository
+                  metadata:
+                    name: flux-system
+                    namespace: flux-system
+                  spec:
+                    interval: 1m0s
+                    url: {{ $spec.gitops.url | quote }}
+                    ref:
+                      branch: {{ $spec.gitops.branch | quote }}
+                    secretRef:
+                      name: flux-git-auth
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}
+            {{- end }}
+
+            {{- if $root }}
+            ---
+            apiVersion: {{ $k8sApi }}
+            kind: Object
+            metadata:
+              name: {{ $name }}-root-kustomization
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux-root-kustomization
+            spec:
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: kustomize.toolkit.fluxcd.io/v1
+                  kind: Kustomization
+                  metadata:
+                    name: flux-system
+                    namespace: flux-system
+                  spec:
+                    interval: 5m0s
+                    retryInterval: 1m0s
+                    path: {{ $spec.gitops.path | quote }}
+                    prune: true
+                    wait: true
+                    # Also bounds how long deletion waits for pruned resources.
+                    # When it expires Flux gives up and leaves the rest behind.
+                    timeout: 30m0s
+                    deletionPolicy: WaitForTermination
+                    sourceRef:
+                      kind: GitRepository
+                      name: flux-system
+                    postBuild:
+                      substituteFrom:
+                        - kind: ConfigMap
+                          name: platform-vars
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $name }}
+            {{- end }}
+
+            {{- /* Deletion order. "of" cannot be deleted while "by" exists. */}}
+            {{- $k8sConfig := dict "api" $k8sApi "kind" "ProviderConfig" "name" $name }}
+            {{- $helmConfig := dict "api" $helmApi "kind" "ProviderConfig" "name" $name }}
+            {{- $flux := dict "api" $helmApi "kind" "Release" "name" (printf "%s-flux" $name) }}
+            {{- $oAuth := dict "api" $k8sApi "kind" "Object" "name" (printf "%s-git-auth" $name) }}
+            {{- $oVars := dict "api" $k8sApi "kind" "Object" "name" (printf "%s-platform-vars" $name) }}
+            {{- $oRepo := dict "api" $k8sApi "kind" "Object" "name" (printf "%s-git-repository" $name) }}
+            {{- $oRoot := dict "api" $k8sApi "kind" "Object" "name" (printf "%s-root-kustomization" $name) }}
+            {{- $usages := list
+                  (dict "id" "release-uses-helm-config" "of" $helmConfig "by" $flux "when" true)
+                  (dict "id" "git-auth-uses-k8s-config" "of" $k8sConfig "by" $oAuth "when" $gitAuth)
+                  (dict "id" "vars-uses-k8s-config" "of" $k8sConfig "by" $oVars "when" $vars)
+                  (dict "id" "repository-uses-k8s-config" "of" $k8sConfig "by" $oRepo "when" $repository)
+                  (dict "id" "root-uses-k8s-config" "of" $k8sConfig "by" $oRoot "when" $root)
+                  (dict "id" "repository-uses-flux" "of" $flux "by" $oRepo "when" $repository)
+                  (dict "id" "root-uses-flux" "of" $flux "by" $oRoot "when" $root)
+                  (dict "id" "root-uses-git-auth" "of" $oAuth "by" $oRoot "when" $root)
+                  (dict "id" "root-uses-vars" "of" $oVars "by" $oRoot "when" $root)
+                  (dict "id" "root-uses-repository" "of" $oRepo "by" $oRoot "when" $root)
+            }}
+            {{- range $u := $usages }}
+            {{- if or $u.when (hasKey $observed $u.id) }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $name }}-{{ $u.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $u.id }}
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: {{ $u.of.api }}
+                kind: {{ $u.of.kind }}
+                resourceRef:
+                  name: {{ $u.of.name }}
+              by:
+                apiVersion: {{ $u.by.api }}
+                kind: {{ $u.by.kind }}
+                resourceRef:
+                  name: {{ $u.by.name }}
+            {{- end }}
+            {{- end }}
+
+            {{- $installed := true }}
+            {{- range $id := list "flux" "flux-git-auth" "platform-vars" "flux-git-repository" "flux-root-kustomization" }}
+            {{- if ne (toString (getResourceCondition "Ready" (index $observed $id | default dict)).Status) "True" }}
+            {{- $installed = false }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            status:
+              installed: {{ $installed }}
+    - step: auto-ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

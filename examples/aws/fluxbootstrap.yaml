@@ -1,0 +1,25 @@
+# Platform composes this for you. Apply it by hand only to put Flux on a cluster
+# whose kubeconfig Secret already exists.
+#
+# The git Secret needs keys identity and known_hosts, in the same namespace. It is created by an
+# ExternalSecret from AWS Secrets Manager (see install/config/secrets.yaml), never by hand.
+#
+# Delete with --cascade=foreground, and before the cluster itself.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: demo-aws
+  namespace: platforms
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/LogisticsPet/gitops-seed
+    branch: main
+    path: ./children/base
+    secretName: flux-git-auth
+  platformVars:
+    ENV_PREFIX: demo-aws
+    CLUSTER_NAME: demo-aws-eks

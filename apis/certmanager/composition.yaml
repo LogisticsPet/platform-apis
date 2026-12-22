@@ -1,0 +1,289 @@
+# CertManager: an IAM role that may answer DNS-01 challenges in one DNS zone, cert-manager on a
+# child cluster with it, and the ClusterIssuer acme-cert-issuer.
+#
+# Creation order: the identity and its permissions, then the Helm Release (credentials are injected
+# when a pod is created, so a pod that starts early never gets them), then the ClusterIssuer (its CRD
+# comes with the Release). Crossplane DELETES a composed resource that disappears from desired state,
+# so a resource that exists stays rendered even when the data it waited for is momentarily missing.
+#
+# Deletion order, enforced by Usages ("A -> B" means B waits until A is gone):
+#   ClusterIssuer -> Release, Kubernetes ProviderConfig
+#   Release       -> Helm ProviderConfig, identity permissions
+#   permissions   -> the IAM Role
+#
+# The CRDs are kept on uninstall, so Certificates on the child survive.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: certmanagers.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: CertManager
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- define "isReady" -}}
+              {{- range dig "resource" "status" "conditions" list . -}}
+                {{- if and (eq .type "Ready") (eq .status "True") }}true{{ end -}}
+              {{- end -}}
+            {{- end -}}
+
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $spec := $xr.spec }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $observed := .observed.resources | default dict }}
+            {{- $base := printf "%s-certmanager" $name }}
+            {{- $app := "cert-manager" }}
+            {{- $issuerName := "acme-cert-issuer" }}
+            {{- $tags := dict "managed-by" "crossplane" "platform" $name }}
+            {{- /* IAM role names are account-global, so they carry the region. */}}
+            {{- $roleName := printf "%s-%s-certmanager" $spec.clusterName $spec.region }}
+            {{- $identityIds := list "role" "role-policy" "pod-identity" }}
+            {{- $identityReady := true }}
+            {{- range $id := $identityIds }}
+              {{- if not (include "isReady" (index $observed $id | default dict)) }}
+                {{- $identityReady = false }}
+              {{- end }}
+            {{- end }}
+            {{- $renderRelease := or $identityReady (hasKey $observed "release") }}
+
+            {{- $policy := dict "Version" "2012-10-17" "Statement" (list
+                  (dict "Effect" "Allow" "Action" "route53:GetChange" "Resource" "arn:aws:route53:::change/*")
+                  (dict "Effect" "Allow"
+                        "Action" "route53:ListResourceRecordSets"
+                        "Resource" (printf "arn:aws:route53:::hostedzone/%s" $spec.zoneId))
+                  (dict "Effect" "Allow"
+                        "Action" "route53:ChangeResourceRecordSets"
+                        "Resource" (printf "arn:aws:route53:::hostedzone/%s" $spec.zoneId)
+                        "Condition" (dict "ForAllValues:StringEquals"
+                              (dict "route53:ChangeResourceRecordSetsRecordTypes" (list "TXT"))))) }}
+            ---
+            apiVersion: helm.m.crossplane.io/v1beta1
+            kind: ProviderConfig
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-helm
+                # A ProviderConfig has no Ready condition.
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: ProviderConfig
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-config-kubernetes
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              credentials:
+                source: Secret
+                secretRef:
+                  namespace: {{ $ns }}
+                  name: {{ $spec.kubeconfigSecretRef.name | quote }}
+                  key: {{ $spec.kubeconfigSecretRef.key | quote }}
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: Role
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: role
+                crossplane.io/external-name: {{ $roleName }}
+            spec:
+              forProvider:
+                assumeRolePolicy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                      "Effect": "Allow",
+                      "Principal": {"Service": "pods.eks.amazonaws.com"},
+                      "Action": ["sts:AssumeRole", "sts:TagSession"]
+                    }]
+                  }
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: RolePolicy
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: role-policy
+            spec:
+              forProvider:
+                roleRef:
+                  name: {{ $base }}
+                policy: {{ $policy | toJson | quote }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: eks.aws.m.upbound.io/v1beta1
+            kind: PodIdentityAssociation
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: pod-identity
+            spec:
+              forProvider:
+                region: {{ $spec.region }}
+                clusterName: {{ $spec.clusterName }}
+                namespace: {{ $app }}
+                serviceAccount: {{ $app }}
+                roleArnRef:
+                  name: {{ $base }}
+                tags: {{ $tags | toJson }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- $solver := dict "route53" (dict "region" $spec.region "hostedZoneID" $spec.zoneId) }}
+            {{- if $renderRelease }}
+            {{- $values := dict
+                  "crds" (dict "enabled" true "keep" true)
+                  "serviceAccount" (dict "name" $app)
+                  "resources" (dict
+                    "requests" (dict "cpu" "50m" "memory" "64Mi")
+                    "limits" (dict "cpu" "200m" "memory" "128Mi")) }}
+            ---
+            apiVersion: helm.m.crossplane.io/v1beta1
+            kind: Release
+            metadata:
+              name: {{ $base }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: release
+                # Helm release name on the child cluster.
+                crossplane.io/external-name: {{ $app }}
+            spec:
+              forProvider:
+                chart:
+                  name: cert-manager
+                  repository: https://charts.jetstack.io
+                  version: {{ $spec.chartVersion | quote }}
+                namespace: {{ $app }}
+                wait: true
+                # Shorter than the life of an EKS token, which is read once per run.
+                waitTimeout: 5m
+                values: {{ $values | toJson }}
+              rollbackLimit: 3
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $base }}
+            {{- end }}
+            {{- /* The CRDs come with the Release. Once the issuer exists it stays. */}}
+            {{- $releaseReady := include "isReady" (index $observed "release" | default dict) }}
+            {{- $renderIssuer := or (ne $releaseReady "") (hasKey $observed "issuer") }}
+            {{- if $renderIssuer }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $base }}-issuer
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: issuer
+            spec:
+              # Ready when cert-manager has registered the ACME account.
+              readiness:
+                policy: DeriveFromObject
+              forProvider:
+                manifest:
+                  apiVersion: cert-manager.io/v1
+                  kind: ClusterIssuer
+                  metadata:
+                    name: {{ $issuerName }}
+                  spec:
+                    acme:
+                      email: {{ $spec.acme.email | quote }}
+                      server: {{ $spec.acme.server | quote }}
+                      privateKeySecretRef:
+                        name: {{ $name }}-letsencrypt-private-key
+                      solvers:
+                        - dns01: {{ $solver | toJson }}
+              providerConfigRef:
+                kind: ProviderConfig
+                name: {{ $base }}
+            {{- end }}
+            {{- /* Deletion order. "of" cannot be deleted while "by" exists. */}}
+            {{- $helmConfig := dict "api" "helm.m.crossplane.io/v1beta1" "kind" "ProviderConfig" "name" $base }}
+            {{- $k8sConfig := dict "api" "kubernetes.m.crossplane.io/v1alpha1" "kind" "ProviderConfig" "name" $base }}
+            {{- $release := dict "api" "helm.m.crossplane.io/v1beta1" "kind" "Release" "name" $base }}
+            {{- $issuer := dict "api" "kubernetes.m.crossplane.io/v1alpha1" "kind" "Object" "name" (printf "%s-issuer" $base) }}
+            {{- $usages := list
+                  (dict "id" "release-uses-helm-config" "of" $helmConfig "by" $release "when" $renderRelease)
+                  (dict "id" "issuer-uses-k8s-config" "of" $k8sConfig "by" $issuer "when" $renderIssuer)
+                  (dict "id" "issuer-uses-release" "of" $release "by" $issuer "when" $renderIssuer) }}
+            {{- $role := dict "api" "iam.aws.m.upbound.io/v1beta1" "kind" "Role" "name" $base }}
+            {{- $rolePolicy := dict "api" "iam.aws.m.upbound.io/v1beta1" "kind" "RolePolicy" "name" $base }}
+            {{- $podIdentity := dict "api" "eks.aws.m.upbound.io/v1beta1" "kind" "PodIdentityAssociation" "name" $base }}
+            {{- $usages = concat $usages (list
+                  (dict "id" "role-policy-uses-role" "of" $role "by" $rolePolicy "when" true)
+                  (dict "id" "pod-identity-uses-role" "of" $role "by" $podIdentity "when" true)
+                  (dict "id" "release-uses-role-policy" "of" $rolePolicy "by" $release "when" $renderRelease)
+                  (dict "id" "release-uses-pod-identity" "of" $podIdentity "by" $release "when" $renderRelease)) }}
+            {{- range $u := $usages }}
+            {{- if or $u.when (hasKey $observed $u.id) }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $base }}-{{ $u.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $u.id }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: {{ $u.of.api }}
+                kind: {{ $u.of.kind }}
+                resourceRef:
+                  name: {{ $u.of.name }}
+              by:
+                apiVersion: {{ $u.by.api }}
+                kind: {{ $u.by.kind }}
+                resourceRef:
+                  name: {{ $u.by.name }}
+            {{- end }}
+            {{- end }}
+
+            {{- $installed := true }}
+            {{- range $id := concat $identityIds (list "release" "issuer") }}
+              {{- if not (include "isReady" (index $observed $id | default dict)) }}
+                {{- $installed = false }}
+              {{- end }}
+            {{- end }}
+            ---
+            apiVersion: {{ $xr.apiVersion }}
+            kind: {{ $xr.kind }}
+            {{- if not $renderIssuer }}
+            metadata:
+              annotations:
+                # auto-ready only sees what is rendered, and the issuer is not yet.
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- end }}
+            status:
+              installed: {{ $installed }}
+              issuerName: {{ $issuerName }}
+            {{- end }}
+
+    - step: auto-ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

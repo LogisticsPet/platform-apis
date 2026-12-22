@@ -1,0 +1,15 @@
+# Name longer than 20 characters.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: this-name-is-far-too-long
+  namespace: default
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: flux-git-auth

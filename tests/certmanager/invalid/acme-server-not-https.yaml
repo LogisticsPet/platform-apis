@@ -1,0 +1,18 @@
+# ACME directories are served over https.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: CertManager
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: demo-aws-eks
+  kubeconfigSecretRef:
+    name: demo-aws-kubeconfig
+    key: kubeconfig
+  zoneName: logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ
+  acme:
+    server: http://acme.example.com/directory
+    email: platform@logisticsonline.nl

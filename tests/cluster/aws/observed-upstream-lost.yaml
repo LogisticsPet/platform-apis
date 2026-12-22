@@ -1,0 +1,38 @@
+# The node role has lost its status but the cluster exists: the cluster must
+# stay in desired state, with nodeRoleArn taken from its own observed spec.
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: dev-eks-cluster
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: cluster-role
+    crossplane.io/external-name: dev-eks-eu-central-1-cluster
+spec:
+  forProvider: {}
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: dev-eks-node
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-role
+    crossplane.io/external-name: dev-eks-eu-central-1-node
+spec:
+  forProvider: {}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Cluster
+metadata:
+  name: dev-eks
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: eks-cluster
+    crossplane.io/external-name: dev-eks
+spec:
+  forProvider:
+    region: eu-central-1
+    computeConfig:
+      enabled: true
+      nodeRoleArn: arn:aws:iam::111111111111:role/dev-eks-eu-central-1-node

@@ -1,0 +1,10 @@
+ClusterAuth cluster-auth
+Role cluster-role
+Role node-role
+RolePolicyAttachment cluster-policy-amazoneksblockstoragepolicy
+RolePolicyAttachment cluster-policy-amazoneksclusterpolicy
+RolePolicyAttachment cluster-policy-amazonekscomputepolicy
+RolePolicyAttachment cluster-policy-amazoneksloadbalancingpolicy
+RolePolicyAttachment cluster-policy-amazoneksnetworkingpolicy
+RolePolicyAttachment node-policy-amazonec2containerregistrypullonly
+RolePolicyAttachment node-policy-amazoneksworkernodeminimalpolicy

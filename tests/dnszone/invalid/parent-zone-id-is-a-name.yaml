@@ -1,0 +1,11 @@
+# parentZoneId is the Cloudflare zone ID, not the zone name.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dev
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dev.logisticsonline.nl
+  parentZoneId: "logisticsonline.nl"

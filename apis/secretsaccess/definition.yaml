@@ -1,0 +1,69 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: secretsaccesses.platform.logisticsonline.nl
+spec:
+  scope: Namespaced
+  group: platform.logisticsonline.nl
+  names:
+    kind: SecretsAccess
+    plural: secretsaccesses
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: "self.metadata.name != 'core'"
+              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
+              message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
+          properties:
+            spec:
+              type: object
+              required: [provider, region, clusterName, kubeconfigSecretRef, secretsRegion]
+              x-kubernetes-validations:
+                - rule: "size(self.clusterName) + size(self.region) <= 55"
+                  message: "clusterName and region are too long: the IAM role name <clusterName>-<region>-secrets is limited to 64 characters"
+              properties:
+                provider:
+                  type: string
+                  enum: [aws]
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "provider is immutable"
+                region:
+                  type: string
+                  description: "AWS region of the platform, e.g. eu-central-1."
+                  pattern: "^[a-z0-9-]{3,32}$"
+                  x-kubernetes-validations:
+                    - rule: "self == oldSelf"
+                      message: "region is immutable"
+                clusterName:
+                  type: string
+                  description: "EKS cluster name: <name>-eks."
+                  pattern: "^[a-z][a-z0-9-]{0,61}[a-z0-9]$"
+                kubeconfigSecretRef:
+                  type: object
+                  required: [name, key]
+                  properties:
+                    name:
+                      type: string
+                    key:
+                      type: string
+                secretsRegion:
+                  type: string
+                  description: "AWS region of the control plane's Secrets Manager, e.g. eu-central-1."
+                  pattern: "^[a-z]{2}(-[a-z]+)+-[0-9]$"
+                chartVersion:
+                  type: string
+                  description: "Exact external-secrets Helm chart version. Ranges are not accepted."
+                  pattern: "^[0-9]+[.][0-9]+[.][0-9]+$"
+                  default: "3.0.0"
+            status:
+              type: object
+              properties:
+                installed:
+                  type: boolean

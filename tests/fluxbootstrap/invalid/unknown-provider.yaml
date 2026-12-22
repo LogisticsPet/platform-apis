@@ -1,0 +1,15 @@
+# Unsupported cloud.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: gcp
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: flux-git-auth

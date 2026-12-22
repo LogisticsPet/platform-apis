@@ -1,0 +1,13 @@
+# Rejected: provider is not aws.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: default
+spec:
+  provider: gcp
+  region: eu-central-1
+  network:
+    aws:
+      subnetIds:
+      - subnet-a

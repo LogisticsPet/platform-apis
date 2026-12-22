@@ -1,0 +1,130 @@
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Network
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: network
+spec:
+  provider: aws
+  region: eu-central-1
+  cidr: 10.1.0.0/16
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: cluster
+spec:
+  provider: aws
+  region: eu-central-1
+  size: small
+  network:
+    aws:
+      subnetIds: [subnet-aaa, subnet-bbb]
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: flux
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: gitops-deploy-key
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: dns-zone
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dev.logisticsonline.nl
+  parentZoneId: 0123456789abcdef0123456789abcdef
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: NodeScaling
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: node-scaling
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: dev-eks
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  size: small
+  aws:
+    nodeRoleName: dev-eks-eu-central-1-node
+    clusterSecurityGroupId: sg-0123456789
+    subnetIds: [subnet-aaa, subnet-bbb]
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: ExternalDNS
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: external-dns
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: dev-eks
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  zoneName: dev.logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: CertManager
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: cert-manager
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: dev-eks
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  zoneName: dev.logisticsonline.nl
+  zoneId: Z0123456789ABCDEFGHIJ
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: platform@example.com
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: SecretsAccess
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: secrets-access
+spec:
+  provider: aws
+  region: eu-central-1
+  clusterName: dev-eks
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  secretsRegion: eu-central-1

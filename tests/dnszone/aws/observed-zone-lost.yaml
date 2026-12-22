@@ -1,0 +1,120 @@
+# The zone lost its status and nothing is published yet: the records come from their own spec.
+apiVersion: route53.aws.m.upbound.io/v1beta1
+kind: Zone
+metadata:
+  name: dev-dnszone
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: zone
+---
+apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+kind: Record
+metadata:
+  name: dev-dnszone-ns-0
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: ns-record-0
+spec:
+  forProvider:
+    zoneId: 0123456789abcdef0123456789abcdef
+    name: dev.logisticsonline.nl
+    type: NS
+    content: ns-1.awsdns-00.com
+    ttl: 300
+status:
+  atProvider:
+    id: record0
+    content: ns-1.awsdns-00.com
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+kind: Record
+metadata:
+  name: dev-dnszone-ns-1
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: ns-record-1
+spec:
+  forProvider:
+    zoneId: 0123456789abcdef0123456789abcdef
+    name: dev.logisticsonline.nl
+    type: NS
+    content: ns-1024.awsdns-00.org
+    ttl: 300
+status:
+  atProvider:
+    id: record1
+    content: ns-1024.awsdns-00.org
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+kind: Record
+metadata:
+  name: dev-dnszone-ns-2
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: ns-record-2
+spec:
+  forProvider:
+    zoneId: 0123456789abcdef0123456789abcdef
+    name: dev.logisticsonline.nl
+    type: NS
+    content: ns-1536.awsdns-00.co.uk
+    ttl: 300
+status:
+  atProvider:
+    id: record2
+    content: ns-1536.awsdns-00.co.uk
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+---
+apiVersion: dns.upjet-cloudflare.m.upbound.io/v1alpha1
+kind: Record
+metadata:
+  name: dev-dnszone-ns-3
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: ns-record-3
+spec:
+  forProvider:
+    zoneId: 0123456789abcdef0123456789abcdef
+    name: dev.logisticsonline.nl
+    type: NS
+    content: ns-512.awsdns-00.net
+    ttl: 300
+status:
+  atProvider:
+    id: record3
+    content: ns-512.awsdns-00.net
+  conditions:
+  - type: Synced
+    status: 'True'
+    reason: ReconcileSuccess
+    lastTransitionTime: '2024-01-01T00:00:00Z'
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2024-01-01T00:00:00Z'

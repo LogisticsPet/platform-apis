@@ -1,0 +1,14 @@
+Object store
+PodIdentityAssociation pod-identity
+ProviderConfig provider-config-helm
+ProviderConfig provider-config-kubernetes
+Release release
+Role role
+RolePolicy role-policy
+Usage pod-identity-uses-role
+Usage release-uses-helm-config
+Usage release-uses-pod-identity
+Usage release-uses-role-policy
+Usage role-policy-uses-role
+Usage store-uses-k8s-config
+Usage store-uses-release

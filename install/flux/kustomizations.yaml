@@ -1,0 +1,87 @@
+# providers -> provider configs and policy -> abstractions -> fleet.
+# prune is false on every tier, on purpose: removing a file from Git must never delete a Provider
+# (that removes its CRDs and managed resources), an XRD (removes every XR) or a Platform (destroys
+# a cluster). Delete those by hand.
+# No postBuild anywhere: the compositions use $ in their templates.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-apis-providers
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  retryInterval: 1m0s
+  path: ./install
+  prune: false
+  wait: true
+  timeout: 15m0s
+  sourceRef:
+    kind: GitRepository
+    name: platform-apis
+  healthCheckExprs:
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Provider
+      current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True')
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Function
+      current: status.conditions.exists(c, c.type == 'Healthy' && c.status == 'True')
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-apis-config
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  retryInterval: 1m0s
+  path: ./install/config
+  prune: false
+  wait: true
+  timeout: 5m0s
+  sourceRef:
+    kind: GitRepository
+    name: platform-apis
+  dependsOn:
+    - name: platform-apis-providers
+---
+# XRDs and Compositions. apis/ has no kustomization.yaml: Flux includes every YAML file below it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-apis
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  retryInterval: 1m0s
+  path: ./apis
+  prune: false
+  wait: true
+  timeout: 5m0s
+  sourceRef:
+    kind: GitRepository
+    name: platform-apis
+  dependsOn:
+    - name: platform-apis-config
+  healthCheckExprs:
+    - apiVersion: apiextensions.crossplane.io/v2
+      kind: CompositeResourceDefinition
+      current: status.conditions.exists(c, c.type == 'Established' && c.status == 'True')
+---
+# The Platform resources, from gitops-seed. ./fleet must exist there.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: fleet
+  namespace: flux-system
+spec:
+  interval: 5m0s
+  retryInterval: 1m0s
+  path: ./fleet
+  prune: false
+  wait: false
+  timeout: 5m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: platform-apis

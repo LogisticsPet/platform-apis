@@ -1,0 +1,73 @@
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Network
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: network
+spec:
+  provider: aws
+  region: eu-central-1
+  cidr: 10.1.0.0/16
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  aws:
+    privateSubnetIds: [subnet-aaa, subnet-bbb]
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: cluster
+spec:
+  provider: aws
+  region: eu-central-1
+  size: small
+  network:
+    aws:
+      subnetIds: [subnet-aaa, subnet-bbb]
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  clusterName: dev-eks
+  endpoint: https://example.invalid
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  aws:
+    nodeRoleName: dev-eks-eu-central-1-node
+    clusterSecurityGroupId: sg-0123456789
+---
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: dev
+  namespace: platforms
+  annotations:
+    crossplane.io/composition-resource-name: flux
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: dev-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    path: ./children/base
+    secretName: gitops-deploy-key
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2024-01-01T00:00:00Z"
+  installed: true

@@ -1,0 +1,7 @@
+PodIdentityAssociation pod-identity
+ProviderConfig provider-config-helm
+ProviderConfig provider-config-kubernetes
+Role role
+RolePolicy role-policy
+Usage pod-identity-uses-role
+Usage role-policy-uses-role

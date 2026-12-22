@@ -1,0 +1,11 @@
+# The apex of the parent zone must never be delegated.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dev
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: logisticsonline.nl
+  parentZoneId: "0123456789abcdef0123456789abcdef"

@@ -1,0 +1,17 @@
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: platform-defaults
+data:
+  rootDomain: logisticsonline.nl
+  cloudflare:
+    zoneId: "00000000000000000000000000000000"
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: platform@example.com
+  secrets:
+    region: eu-central-1
+  gitops:
+    url: ssh://git@github.com/example/gitops-seed
+    branch: main
+    secretName: gitops-deploy-key

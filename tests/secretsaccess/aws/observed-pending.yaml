@@ -1,0 +1,58 @@
+# The role and its policy are ready, the pod identity association is not: no Release yet.
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: demo-aws-secretsaccess
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-helm
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: demo-aws-secretsaccess
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-kubernetes
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: demo-aws-secretsaccess
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: role
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicy
+metadata:
+  name: demo-aws-secretsaccess
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: role-policy
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: PodIdentityAssociation
+metadata:
+  name: demo-aws-secretsaccess
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: pod-identity
+status:
+  conditions:
+  - type: Ready
+    status: 'False'
+    reason: Creating
+    lastTransitionTime: '2026-01-01T00:00:00Z'

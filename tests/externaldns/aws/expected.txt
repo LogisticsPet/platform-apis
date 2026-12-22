@@ -1,0 +1,6 @@
+PodIdentityAssociation pod-identity
+ProviderConfig provider-config-helm
+Role role
+RolePolicy role-policy
+Usage pod-identity-uses-role
+Usage role-policy-uses-role

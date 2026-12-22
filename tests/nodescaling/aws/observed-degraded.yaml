@@ -1,0 +1,79 @@
+# The child cluster stopped answering after everything was ready. Every resource must still
+# be rendered, otherwise Crossplane would delete the node pool. Expect installed false.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: demo-aws-nodescaling
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: provider-config-kubernetes
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-node-class
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-class
+status:
+  conditions:
+  - type: Ready
+    status: 'False'
+    reason: Unavailable
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: demo-aws-node-pool
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool
+status:
+  conditions:
+  - type: Ready
+    status: 'False'
+    reason: Unavailable
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-class-uses-provider-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-class-uses-provider-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-pool-uses-provider-config
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool-uses-provider-config
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: demo-aws-node-pool-uses-node-class
+  namespace: default
+  annotations:
+    crossplane.io/composition-resource-name: node-pool-uses-node-class
+status:
+  conditions:
+  - type: Ready
+    status: 'True'
+    reason: Available
+    lastTransitionTime: '2026-01-01T00:00:00Z'

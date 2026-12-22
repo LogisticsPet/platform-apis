@@ -1,0 +1,13 @@
+# Rejected: core is the control plane itself.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: core
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  network:
+    aws:
+      subnetIds:
+      - subnet-a

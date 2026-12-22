@@ -1,0 +1,323 @@
+# Platform: one resource, a whole cluster. Wires Network -> Cluster -> FluxBootstrap, plus DNSZone,
+# ExternalDNS, CertManager, NodeScaling and SecretsAccess.
+#
+# A module resource is first emitted when its inputs exist. After that it is emitted on every run
+# with the inputs it was created with: Crossplane deletes whatever disappears from desired state,
+# so a briefly missing upstream status must never drop a running cluster. Add-on inputs take the
+# current value and fall back to the one in use, so configuration changes still reach them.
+# Setting externalDns, certManager or secrets to enabled: false removes that add-on on purpose.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: platforms.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: Platform
+  mode: Pipeline
+  pipeline:
+    - step: environment
+      functionRef:
+        name: crossplane-contrib-function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: platform-defaults
+
+    - step: modules
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $provider := $xr.spec.provider }}
+            {{- $env := index .context "apiextensions.crossplane.io/environment" }}
+            {{- $network := getComposedResource . "network" | default dict }}
+            {{- $cluster := getComposedResource . "cluster" | default dict }}
+            {{- $flux := getComposedResource . "flux" | default dict }}
+
+            {{- /* Cluster inputs: frozen once the Cluster exists. */}}
+            {{- $clusterNetwork := dig "spec" "network" dict $cluster }}
+            {{- if not $clusterNetwork }}
+              {{- $subnets := dig "status" "aws" "privateSubnetIds" list $network }}
+              {{- if $subnets }}
+                {{- $clusterNetwork = dict "aws" (dict "subnetIds" $subnets) }}
+              {{- end }}
+            {{- end }}
+
+            {{- $kubeconfig := dig "spec" "kubeconfigSecretRef" dict $flux }}
+            {{- if not $kubeconfig }}
+              {{- $kubeconfig = dig "status" "kubeconfigSecretRef" dict $cluster }}
+            {{- end }}
+
+            {{- $dnsZone := getComposedResource . "dns-zone" | default dict }}
+            {{- $externalDns := getComposedResource . "external-dns" | default dict }}
+            {{- $certManager := getComposedResource . "cert-manager" | default dict }}
+            {{- $scaling := getComposedResource . "node-scaling" | default dict }}
+
+            {{- $wantExternalDns := dig "spec" "externalDns" "enabled" true $xr }}
+            {{- $wantCertManager := dig "spec" "certManager" "enabled" true $xr }}
+            {{- $wantDns := or $wantExternalDns $wantCertManager }}
+
+            {{- /* The zone's identity is frozen once it exists. */}}
+            {{- $zoneName := dig "spec" "zoneName" "" $dnsZone }}
+            {{- $rootDomain := dig "rootDomain" "" $env }}
+            {{- if and (not $zoneName) $rootDomain }}
+              {{- $zoneName = printf "%s.%s" $name $rootDomain }}
+            {{- end }}
+            {{- $parentZoneId := dig "spec" "parentZoneId" "" $dnsZone | default (dig "cloudflare" "zoneId" "" $env) }}
+            {{- /* The all-zero placeholder would be frozen into an immutable field. */}}
+            {{- if regexMatch "^0*$" $parentZoneId }}
+              {{- $parentZoneId = "" }}
+            {{- end }}
+
+            {{- $clusterName := dig "status" "clusterName" "" $cluster }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: Network
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: network
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              cidr: {{ $xr.spec.cidr }}
+            {{- if $clusterNetwork }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: Cluster
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              size: {{ $xr.spec.size }}
+              network: {{ toJson $clusterNetwork }}
+            {{- end }}
+            {{- if $kubeconfig }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: FluxBootstrap
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux
+            spec:
+              provider: {{ $provider }}
+              kubeconfigSecretRef: {{ toJson $kubeconfig }}
+              gitops:
+                url: {{ $env.gitops.url | quote }}
+                branch: {{ $env.gitops.branch | default "main" | quote }}
+                path: {{ $xr.spec.gitops.path | quote }}
+                secretName: {{ $env.gitops.secretName | quote }}
+              platformVars:
+                PLATFORM_NAME: {{ $name | quote }}
+                CLOUD: {{ $provider | quote }}
+                REGION: {{ $xr.spec.region | quote }}
+                CLUSTER_NAME: {{ printf "%s-eks" $name | quote }}
+                {{- if and (or $wantDns $dnsZone) $zoneName }}
+                DOMAIN_NAME: {{ $zoneName | quote }}
+                {{- end }}
+                {{- if $wantCertManager }}
+                CERT_ISSUER_NAME: acme-cert-issuer
+                {{- end }}
+            {{- end }}
+
+            {{- /* Once created the zone lives as long as the Platform: turning the add-ons off must not
+                   delete it and its records. */}}
+            {{- if and (or $wantDns $dnsZone) $zoneName $parentZoneId }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: DNSZone
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: dns-zone
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              zoneName: {{ $zoneName | quote }}
+              parentZoneId: {{ $parentZoneId | quote }}
+            {{- end }}
+
+            {{- range $addon := list
+                  (dict "kind" "ExternalDNS" "id" "external-dns" "want" $wantExternalDns "observed" $externalDns)
+                  (dict "kind" "CertManager" "id" "cert-manager" "want" $wantCertManager "observed" $certManager) }}
+              {{- $old := dig "spec" dict $addon.observed }}
+              {{- $addonCluster := $clusterName | default (dig "clusterName" "" $old) }}
+              {{- $addonKubeconfig := $kubeconfig | default (dig "kubeconfigSecretRef" dict $old) }}
+              {{- $zoneId := dig "status" "zoneId" "" $dnsZone | default (dig "zoneId" "" $old) }}
+              {{- $addonZone := $zoneName | default (dig "zoneName" "" $old) }}
+              {{- $acmeServer := dig "acme" "server" "" $env | default (dig "acme" "server" "" $old) }}
+              {{- $acmeEmail := dig "acme" "email" "" $env | default (dig "acme" "email" "" $old) }}
+              {{- $inputs := and $addonCluster $addonKubeconfig $zoneId $addonZone }}
+              {{- if eq $addon.kind "CertManager" }}
+                {{- $inputs = and $inputs $acmeServer $acmeEmail }}
+              {{- end }}
+              {{- if and $addon.want $inputs }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: {{ $addon.kind }}
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $addon.id }}
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              clusterName: {{ $addonCluster }}
+              kubeconfigSecretRef: {{ toJson $addonKubeconfig }}
+              zoneName: {{ $addonZone | quote }}
+              zoneId: {{ $zoneId | quote }}
+                {{- if eq $addon.kind "CertManager" }}
+              acme:
+                server: {{ $acmeServer | quote }}
+                email: {{ $acmeEmail | quote }}
+                {{- end }}
+              {{- end }}
+            {{- end }}
+
+            {{- $oldScaling := dig "spec" dict $scaling }}
+            {{- $scalingCluster := $clusterName | default (dig "clusterName" "" $oldScaling) }}
+            {{- $scalingKubeconfig := $kubeconfig | default (dig "kubeconfigSecretRef" dict $oldScaling) }}
+            {{- $nodeRole := dig "status" "aws" "nodeRoleName" "" $cluster | default (dig "aws" "nodeRoleName" "" $oldScaling) }}
+            {{- $securityGroup := dig "status" "aws" "clusterSecurityGroupId" "" $cluster | default (dig "aws" "clusterSecurityGroupId" "" $oldScaling) }}
+            {{- $nodeSubnets := dig "status" "aws" "privateSubnetIds" list $network | default (dig "aws" "subnetIds" list $oldScaling) }}
+            {{- if and $scalingCluster $scalingKubeconfig $nodeRole $securityGroup $nodeSubnets }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: NodeScaling
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: node-scaling
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              clusterName: {{ $scalingCluster }}
+              kubeconfigSecretRef: {{ toJson $scalingKubeconfig }}
+              size: {{ $xr.spec.size }}
+              {{- if eq $provider "aws" }}
+              aws:
+                nodeRoleName: {{ $nodeRole | quote }}
+                clusterSecurityGroupId: {{ $securityGroup | quote }}
+                subnetIds: {{ toJson $nodeSubnets }}
+              {{- end }}
+            {{- end }}
+
+            {{- $secretsAccess := getComposedResource . "secrets-access" | default dict }}
+            {{- $wantSecrets := dig "spec" "secrets" "enabled" true $xr }}
+            {{- $oldSecrets := dig "spec" dict $secretsAccess }}
+            {{- $secretsCluster := $clusterName | default (dig "clusterName" "" $oldSecrets) }}
+            {{- $secretsKubeconfig := $kubeconfig | default (dig "kubeconfigSecretRef" dict $oldSecrets) }}
+            {{- $secretsRegion := dig "secrets" "region" "" $env | default (dig "secretsRegion" "" $oldSecrets) }}
+            {{- if and $wantSecrets $secretsCluster $secretsKubeconfig $secretsRegion }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: SecretsAccess
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: secrets-access
+            spec:
+              provider: {{ $provider }}
+              region: {{ $xr.spec.region }}
+              clusterName: {{ $secretsCluster }}
+              kubeconfigSecretRef: {{ toJson $secretsKubeconfig }}
+              secretsRegion: {{ $secretsRegion }}
+            {{- end }}
+            {{- range $addon := list
+                  (dict "id" "external-dns" "kind" "ExternalDNS" "want" $wantExternalDns "observed" $externalDns)
+                  (dict "id" "cert-manager" "kind" "CertManager" "want" $wantCertManager "observed" $certManager)
+                  (dict "id" "secrets-access" "kind" "SecretsAccess" "want" $wantSecrets "observed" $secretsAccess) }}
+              {{- if and $addon.want $addon.observed $flux }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $name }}-flux-uses-{{ $addon.id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: flux-uses-{{ $addon.id }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              replayDeletion: true
+              of:
+                apiVersion: platform.logisticsonline.nl/v1alpha1
+                kind: {{ $addon.kind }}
+                resourceRef:
+                  name: {{ $name }}
+              by:
+                apiVersion: platform.logisticsonline.nl/v1alpha1
+                kind: FluxBootstrap
+                resourceRef:
+                  name: {{ $name }}
+              {{- end }}
+            {{- end }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: Platform
+            {{- /* Without this the Platform reports Ready as soon as the Network alone is ready. */}}
+            {{- $complete := and $flux $scaling
+                  (or (not $wantDns) $dnsZone)
+                  (or (not $wantExternalDns) $externalDns)
+                  (or (not $wantCertManager) $certManager)
+                  (or (not $wantSecrets) $secretsAccess) }}
+            {{- if not $complete }}
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- end }}
+            status:
+              {{- with dig "status" "clusterName" "" $cluster }}
+              clusterName: {{ . }}
+              {{- end }}
+              {{- with dig "status" "endpoint" "" $cluster }}
+              endpoint: {{ . | quote }}
+              {{- end }}
+              {{- with $kubeconfig }}
+              kubeconfigSecretRef: {{ toJson . }}
+              {{- end }}
+              {{- with dig "status" "zoneName" "" $dnsZone }}
+              zoneName: {{ . | quote }}
+              {{- end }}
+              {{- with dig "status" "nameServers" list $dnsZone }}
+              nameServers: {{ toJson . }}
+              {{- end }}
+
+    # Must run before the sequencer: it reads readiness from the desired resources, so without this
+    # step nothing is ever ready and the Cluster is never created.
+    - step: ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready
+
+    # Creation order, and the reverse on foreground deletion (Usage resources).
+    - step: sequence
+      functionRef:
+        name: crossplane-contrib-function-sequencer
+      input:
+        apiVersion: sequencer.fn.crossplane.io/v1beta1
+        kind: Input
+        enableDeletionSequencing: true
+        replayDeletion: true
+        usageVersion: v2
+        rules:
+          - sequence: [network, cluster, flux]
+          - sequence: [network, dns-zone]
+          - sequence: [cluster, node-scaling]
+          - sequence: [cluster, secrets-access]
+          - sequence: [cluster, external-dns]
+          - sequence: [dns-zone, external-dns]
+          - sequence: [cluster, cert-manager]
+          - sequence: [dns-zone, cert-manager]

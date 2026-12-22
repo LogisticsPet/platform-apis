@@ -1,0 +1,14 @@
+# Rejected: size is not small, medium or large.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: dev
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  size: xlarge
+  network:
+    aws:
+      subnetIds:
+      - subnet-a

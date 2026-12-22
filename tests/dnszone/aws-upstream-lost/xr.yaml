@@ -1,0 +1,19 @@
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: DNSZone
+metadata:
+  name: dev
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  zoneName: dev.logisticsonline.nl
+  parentZoneId: "0123456789abcdef0123456789abcdef"
+status:
+  zoneId: "Z0123456789ABCDEFGHIJ"
+  zoneName: dev.logisticsonline.nl
+  delegated: true
+  nameServers:
+  - ns-1.awsdns-00.com
+  - ns-1024.awsdns-00.org
+  - ns-1536.awsdns-00.co.uk
+  - ns-512.awsdns-00.net

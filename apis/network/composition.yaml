@@ -1,0 +1,273 @@
+# Network: the cloud network a cluster runs in. AWS follows infra/terraform-aws-vpc (core pieces only:
+# no flow logs, default security group or default route table adoption yet).
+#
+# Every composed resource is rendered from spec alone, and resources reference each other through
+# selectors. Observed state never decides whether a resource exists: Crossplane deletes whatever
+# disappears from desired state. Published status values are retained for the same reason.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: networks.platform.logisticsonline.nl
+spec:
+  compositeTypeRef:
+    apiVersion: platform.logisticsonline.nl/v1alpha1
+    kind: Network
+  mode: Pipeline
+  pipeline:
+    - step: render-aws
+      functionRef:
+        name: crossplane-contrib-function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- if eq .observed.composite.resource.spec.provider "aws" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $region := $xr.spec.region }}
+            {{- $octets := splitList "." $xr.spec.cidr }}
+            {{- $base := printf "%s.%s" (index $octets 0) (index $octets 1) }}
+            {{- $zones := list "a" "b" }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: VPC
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: vpc
+            spec:
+              forProvider:
+                region: {{ $region }}
+                cidrBlock: {{ $xr.spec.cidr }}
+                enableDnsSupport: true
+                enableDnsHostnames: true
+                tags:
+                  Name: {{ $name }}-vpc
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: InternetGateway
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: internet-gateway
+            spec:
+              forProvider:
+                region: {{ $region }}
+                vpcIdSelector:
+                  matchControllerRef: true
+                tags:
+                  Name: {{ $name }}-igw
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- /* Subnets: x.y.0.0/20 steps for private, /24s from x.y.48 (public) and x.y.52 (intra). */}}
+            {{- range $i, $z := $zones }}
+            {{- $cidrs := dict "private" (printf "%s.%d.0/20" $base (mul $i 16)) "public" (printf "%s.%d.0/24" $base (add 48 $i)) "intra" (printf "%s.%d.0/24" $base (add 52 $i)) }}
+            {{- range $tier := list "private" "public" "intra" }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: Subnet
+            metadata:
+              labels:
+                platform.logisticsonline.nl/resource: subnet-{{ $tier }}-{{ $z }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: subnet-{{ $tier }}-{{ $z }}
+            spec:
+              forProvider:
+                region: {{ $region }}
+                availabilityZone: {{ $region }}{{ $z }}
+                cidrBlock: {{ index $cidrs $tier }}
+                vpcIdSelector:
+                  matchControllerRef: true
+                tags:
+                  Name: {{ $name }}-{{ $tier }}-{{ $region }}{{ $z }}
+                  managed-by: crossplane
+                  platform: {{ $name }}
+                  type: {{ $tier }}
+                  {{- if eq $tier "private" }}
+                  kubernetes.io/role/internal-elb: "1"
+                  karpenter.sh/discovery: {{ $name }}-eks
+                  {{- else if eq $tier "public" }}
+                  kubernetes.io/role/elb: "1"
+                  {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+            {{- end }}
+            {{- /* One NAT gateway per zone, each with its own Elastic IP. */}}
+            {{- range $z := $zones }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: EIP
+            metadata:
+              labels:
+                platform.logisticsonline.nl/resource: eip-{{ $z }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: eip-{{ $z }}
+            spec:
+              forProvider:
+                region: {{ $region }}
+                domain: vpc
+                tags:
+                  Name: {{ $name }}-nat-{{ $region }}{{ $z }}
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: NATGateway
+            metadata:
+              labels:
+                platform.logisticsonline.nl/resource: nat-gateway-{{ $z }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: nat-gateway-{{ $z }}
+            spec:
+              forProvider:
+                region: {{ $region }}
+                allocationIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: eip-{{ $z }}
+                subnetIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: subnet-public-{{ $z }}
+                tags:
+                  Name: {{ $name }}-nat-{{ $region }}{{ $z }}
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+            {{- /* Route tables: one public, one private per zone (own NAT), one intra with no routes. */}}
+            {{- $tables := list "public" "intra" }}
+            {{- range $z := $zones }}{{- $tables = append $tables (printf "private-%s" $z) }}{{- end }}
+            {{- range $table := $tables }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: RouteTable
+            metadata:
+              labels:
+                platform.logisticsonline.nl/resource: route-table-{{ $table }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route-table-{{ $table }}
+            spec:
+              forProvider:
+                region: {{ $region }}
+                vpcIdSelector:
+                  matchControllerRef: true
+                tags:
+                  Name: {{ $name }}-{{ $table }}
+                  managed-by: crossplane
+                  platform: {{ $name }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+            {{- range $z := $zones }}
+            {{- range $tier := list "private" "public" "intra" }}
+            {{- $table := $tier }}
+            {{- if eq $tier "private" }}{{- $table = printf "private-%s" $z }}{{- end }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: RouteTableAssociation
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: rta-{{ $tier }}-{{ $z }}
+            spec:
+              forProvider:
+                region: {{ $region }}
+                subnetIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: subnet-{{ $tier }}-{{ $z }}
+                routeTableIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: route-table-{{ $table }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: Route
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route-public-internet
+            spec:
+              forProvider:
+                region: {{ $region }}
+                destinationCidrBlock: 0.0.0.0/0
+                routeTableIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: route-table-public
+                gatewayIdSelector:
+                  matchControllerRef: true
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- range $z := $zones }}
+            ---
+            apiVersion: ec2.aws.m.upbound.io/v1beta1
+            kind: Route
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route-private-{{ $z }}-nat
+            spec:
+              forProvider:
+                region: {{ $region }}
+                destinationCidrBlock: 0.0.0.0/0
+                routeTableIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: route-table-private-{{ $z }}
+                natGatewayIdSelector:
+                  matchControllerRef: true
+                  matchLabels:
+                    platform.logisticsonline.nl/resource: nat-gateway-{{ $z }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: default
+            {{- end }}
+            {{- /* Status: start from what was already published; lists appear only when complete. */}}
+            {{- $status := deepCopy (dig "status" "aws" dict $xr) }}
+            {{- with dig "resources" "vpc" "resource" "status" "atProvider" "id" "" $.observed }}
+            {{- $_ := set $status "vpcId" . }}
+            {{- end }}
+            {{- range $tier := list "private" "public" "intra" }}
+            {{- $ids := list }}
+            {{- range $z := $zones }}
+            {{- with dig "resources" (printf "subnet-%s-%s" $tier $z) "resource" "status" "atProvider" "id" "" $.observed }}
+            {{- $ids = append $ids . }}
+            {{- end }}
+            {{- end }}
+            {{- if eq (len $ids) (len $zones) }}
+            {{- $_ := set $status (printf "%sSubnetIds" $tier) $ids }}
+            {{- end }}
+            {{- end }}
+            {{- if $status }}
+            ---
+            apiVersion: platform.logisticsonline.nl/v1alpha1
+            kind: Network
+            status:
+              aws: {{ toJson $status }}
+            {{- end }}
+            {{- end }}
+
+    - step: ready
+      functionRef:
+        name: crossplane-contrib-function-auto-ready

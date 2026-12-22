@@ -1,0 +1,24 @@
+# The key Flux uses to pull this repository. The value lives in AWS Secrets Manager; the
+# ClusterSecretStore comes from gitops-seed.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: platform-apis-git-auth
+  namespace: flux-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  target:
+    name: platform-apis-git-auth
+    creationPolicy: Owner
+    # A secret removed in AWS must not take the working Kubernetes Secret with it.
+    deletionPolicy: Retain
+  data:
+    - secretKey: identity
+      remoteRef:
+        key: logistics/abstractions/ssh-private-key
+    - secretKey: known_hosts
+      remoteRef:
+        key: logistics/abstractions/ssh-known-hosts

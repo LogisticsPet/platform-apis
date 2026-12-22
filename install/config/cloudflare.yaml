@@ -1,0 +1,14 @@
+# The Secret comes from AWS Secrets Manager (secrets.yaml). Whoever can create a Record in the
+# platforms namespace can change any record in the parent zone.
+apiVersion: upjet-cloudflare.m.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: cloudflare
+  namespace: platforms
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: platforms
+      name: cloudflare-api-token
+      key: credentials
