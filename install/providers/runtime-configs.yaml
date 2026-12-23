@@ -1,3 +1,4 @@
+# Without requests the scheduler packs every package onto one small node, which then stalls.
 # AWS: every AWS provider runs as crossplane-system/provider-aws. The EKS Pod Identity association
 # for that ServiceAccount (core-bootstrap's core.yaml) grants it the IAM role.
 apiVersion: pkg.crossplane.io/v1beta1
@@ -8,6 +9,17 @@ spec:
   serviceAccountTemplate:
     metadata:
       name: provider-aws
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+            - name: package-runtime
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 256Mi
 ---
 # provider-kubernetes copies the GitHub App key to each child cluster through Object references.
 # Without sanitizing, the private key is written into the Object's spec and status.
@@ -31,3 +43,42 @@ spec:
               env:
                 - name: SANITIZE_SECRETS
                   value: "true"
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 128Mi
+---
+# Packages that need no identity of their own.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: provider-requests
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+            - name: package-runtime
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 128Mi
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: function-requests
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+            - name: package-runtime
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
