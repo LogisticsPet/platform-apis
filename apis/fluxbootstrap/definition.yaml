@@ -16,8 +16,8 @@ spec:
         openAPIV3Schema:
           type: object
           x-kubernetes-validations:
-            - rule: "self.metadata.name != 'core'"
-              message: "core is the control plane itself and cannot be managed as a platform"
+            - rule: "!(self.metadata.name in ['core', 'platform'])"
+              message: "core and platform are reserved for the control plane itself"
             - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
               message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"
           properties:
@@ -45,6 +45,9 @@ spec:
                   properties:
                     url:
                       type: string
+                      x-kubernetes-validations:
+                        - rule: "self.startsWith('https://')"
+                          message: "url must be an https:// URL: Flux authenticates as a GitHub App"
                     branch:
                       type: string
                       default: main
@@ -52,7 +55,7 @@ spec:
                       type: string
                     secretName:
                       type: string
-                      description: "Secret in this namespace with keys identity and known_hosts."
+                      description: "Secret in this namespace with keys githubAppClientID, githubAppPrivateKey and githubAppInstallationOwner."
                 platformVars:
                   type: object
                   additionalProperties:

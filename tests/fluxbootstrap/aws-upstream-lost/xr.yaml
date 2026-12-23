@@ -9,7 +9,7 @@ spec:
     name: demo-aws-kubeconfig
     key: kubeconfig
   gitops:
-    url: ssh://git@github.com/example/gitops-seed
+    url: https://github.com/example/platform-gitops
     path: ./children/base
     secretName: flux-git-auth
   platformVars:

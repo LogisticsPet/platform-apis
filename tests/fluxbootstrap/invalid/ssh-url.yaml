@@ -1,0 +1,15 @@
+# Git is reached over HTTPS with a GitHub App, never over SSH.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: FluxBootstrap
+metadata:
+  name: demo
+  namespace: default
+spec:
+  provider: aws
+  kubeconfigSecretRef:
+    name: demo-kubeconfig
+    key: kubeconfig
+  gitops:
+    url: ssh://git@github.com/example/platform-gitops
+    path: ./children/base
+    secretName: gitops-github-app

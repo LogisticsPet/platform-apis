@@ -1,0 +1,10 @@
+# Rejected: platform is the control plane's subdomain.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Network
+metadata:
+  name: platform
+  namespace: platforms
+spec:
+  provider: aws
+  region: eu-central-1
+  cidr: 10.1.0.0/16

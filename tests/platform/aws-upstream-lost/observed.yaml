@@ -39,9 +39,9 @@ spec:
     name: dev-kubeconfig
     key: kubeconfig
   gitops:
-    url: ssh://git@github.com/example/gitops-seed
+    url: https://github.com/example/platform-gitops
     path: ./children/base
-    secretName: gitops-deploy-key
+    secretName: gitops-github-app
 ---
 apiVersion: platform.logisticsonline.nl/v1alpha1
 kind: DNSZone

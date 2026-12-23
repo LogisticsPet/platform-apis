@@ -1,7 +1,6 @@
-# Applied by the control plane, for example from gitops-seed or once with `kubectl apply -k`.
+# Applied by the control plane: platform-gitops wires this folder into platforms/core/flux.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - source.yaml
-  - git-auth.yaml
   - kustomizations.yaml

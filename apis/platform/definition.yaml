@@ -16,9 +16,9 @@ spec:
         openAPIV3Schema:
           type: object
           x-kubernetes-validations:
-            - rule: "self.metadata.name != 'core'"
-              message: "core is the control plane itself and cannot be managed as a platform"
-            - rule: "!(self.metadata.name in ['www', 'mail', 'api', 'smtp', 'ftp', 'autodiscover'])"
+            - rule: "!(self.metadata.name in ['core', 'platform'])"
+              message: "core and platform are reserved for the control plane itself"
+            - rule: "!(self.metadata.name in ['www', 'mail', 'api', 'smtp', 'ftp', 'autodiscover', 'docs', 'idp'])"
               message: "this name is reserved: the platform gets the DNS zone <name>.<rootDomain>"
             - rule: "self.metadata.name.matches('^[a-z][a-z0-9-]{0,18}[a-z0-9]$')"
               message: "name must be 2-20 characters: lower case letters, digits and hyphens, starting with a letter"

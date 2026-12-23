@@ -1,0 +1,13 @@
+# Rejected: platform is the control plane's subdomain.
+apiVersion: platform.logisticsonline.nl/v1alpha1
+kind: Cluster
+metadata:
+  name: platform
+  namespace: default
+spec:
+  provider: aws
+  region: eu-central-1
+  network:
+    aws:
+      subnetIds:
+      - subnet-a

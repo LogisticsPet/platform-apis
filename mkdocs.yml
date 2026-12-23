@@ -1,0 +1,7 @@
+site_name: platform-apis
+nav:
+  - Overview: index.md
+  - Request and delete a platform: platforms.md
+  - Conventions: conventions.md
+plugins:
+  - techdocs-core

@@ -4,7 +4,7 @@
 # cloud-specific to switch on.
 #
 # Requires provider-kubernetes to run with --sanitize-secrets. Without it the
-# git private key is stored in the git-auth Object's spec and status.
+# GitHub App private key is stored in the git-auth Object's spec and status.
 #
 # Creation order: ProviderConfigs and the Flux Release first, the objects that
 # need Flux CRDs or the flux-system namespace once the Release is ready. An
@@ -129,15 +129,22 @@ spec:
                     kind: Secret
                     namespace: {{ $ns }}
                     name: {{ $spec.gitops.secretName | quote }}
-                    fieldPath: data.identity
-                  toFieldPath: data.identity
+                    fieldPath: data.githubAppClientID
+                  toFieldPath: data.githubAppClientID
                 - patchesFrom:
                     apiVersion: v1
                     kind: Secret
                     namespace: {{ $ns }}
                     name: {{ $spec.gitops.secretName | quote }}
-                    fieldPath: data.known_hosts
-                  toFieldPath: data.known_hosts
+                    fieldPath: data.githubAppPrivateKey
+                  toFieldPath: data.githubAppPrivateKey
+                - patchesFrom:
+                    apiVersion: v1
+                    kind: Secret
+                    namespace: {{ $ns }}
+                    name: {{ $spec.gitops.secretName | quote }}
+                    fieldPath: data.githubAppInstallationOwner
+                  toFieldPath: data.githubAppInstallationOwner
               forProvider:
                 manifest:
                   apiVersion: v1
@@ -197,6 +204,7 @@ spec:
                   spec:
                     interval: 1m0s
                     url: {{ $spec.gitops.url | quote }}
+                    provider: github
                     ref:
                       branch: {{ $spec.gitops.branch | quote }}
                     secretRef:
