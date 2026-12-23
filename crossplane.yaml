@@ -20,6 +20,10 @@ spec:
       version: v2.10.0
     - apiVersion: pkg.crossplane.io/v1
       kind: Provider
+      package: xpkg.crossplane.io/crossplane-contrib/provider-aws-ecr
+      version: v2.10.0
+    - apiVersion: pkg.crossplane.io/v1
+      kind: Provider
       package: xpkg.crossplane.io/crossplane-contrib/provider-aws-eks
       version: v2.10.0
     - apiVersion: pkg.crossplane.io/v1

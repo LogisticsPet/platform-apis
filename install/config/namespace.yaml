@@ -1,0 +1,6 @@
+# The namespace for Platform resources and the Secrets they need. The EnvironmentConfig
+# platform-defaults, which the Platform composition reads, comes from platform-gitops.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platforms

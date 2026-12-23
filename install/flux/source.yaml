@@ -1,4 +1,4 @@
-# This repository. The fleet tier uses the control plane's existing flux-system source (gitops-seed).
+# This repository. The fleet tier uses the control plane's existing flux-system source (platform-gitops).
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
@@ -6,9 +6,11 @@ metadata:
   namespace: flux-system
 spec:
   interval: 1m0s
-  url: ssh://git@github.com/LogisticsPet/platform-apis
+  url: https://github.com/LogisticsPet/platform-apis
   ref:
     branch: main
+  # Flux authenticates as the GitHub App (ADR-0005).
+  provider: github
   secretRef:
-    # Its own deploy key: GitHub does not accept one deploy key on two repositories.
-    name: platform-apis-git-auth
+    # core-bootstrap creates this Secret; an ExternalSecret in platform-gitops then owns it.
+    name: flux-git-auth

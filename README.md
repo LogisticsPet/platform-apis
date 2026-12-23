@@ -16,7 +16,7 @@ cluster either.
 apiVersion: platform.logisticsonline.nl/v1alpha1
 kind: Platform
 metadata:
-  name: dev            # 2-20 characters; "core" is reserved
+  name: dev            # 2-20 characters; "core" and "platform" are reserved
   namespace: platforms
 spec:
   provider: aws        # only aws for now; immutable
@@ -33,7 +33,7 @@ spec:
     path: ./children/base  # what the new cluster reconciles; this is the default
 ```
 
-Commit it to `fleet/` in gitops-seed, or create it any other way (for example from Backstage).
+Commit it to `fleet/` in platform-gitops, or create it any other way (for example from Backstage).
 
 Some names are reserved (`www`, `mail`, `api`, ...), because a platform gets the DNS zone
 `<name>.logisticsonline.nl`.
@@ -78,7 +78,7 @@ On a platform, use the `ClusterSecretStore` `aws-secrets-manager`. It can read
 apis/<module>/          definition.yaml (XRD) and composition.yaml
 install/                what the control plane applies
   providers/, functions.yaml   packages, runtime configs, activation policy
-  config/                      provider configs, platform-defaults, delete protection
+  config/                      platforms namespace, provider configs, secrets, delete protection
   flux/                        the Flux source and Kustomizations
 examples/aws/           one of each resource
 tests/<module>/         offline test inputs
@@ -108,20 +108,20 @@ package, but installing it that way does not set the providers' identities.
 
 ### Crossplane 2.5.0
 
-gitops-seed has been moved to Crossplane 2.5.0 and the `crossplane-contrib` AWS providers (never run). A control plane still on Crossplane 1.18 must be replaced, or migrated following
-`gitops-seed/bootstrap/crossplane-migration.md`. Do not merge the change while such a cluster still
-reconciles gitops-seed.
+The control plane is created by core-bootstrap, and platform-gitops installs Crossplane 2.5.0 on it
+(never run).
 
 The providers are split between the two repositories:
 
 - `provider-family-aws` and `provider-aws-iam` belong **here**. The control plane needs IAM before this
-  repository is installed, so gitops-seed seeds them with the same names and versions as
+  repository is installed, so platform-gitops seeds them with the same names and versions as
   `install/providers/providers.yaml`: it creates them if missing and never updates them. Upgrade them
   here, and change the seed to match.
-- S3 and RDS belong to gitops-seed. Keep them at the family provider's version, and do not add those
+- `provider-aws-ecr` belongs here; the repository and lifecycle policy that use it are in platform-gitops.
+- S3 and RDS belong to platform-gitops. Keep them at the family provider's version, and do not add those
   packages here.
 
-gitops-seed also turns off the chart's default activation of every managed resource kind, so only
+platform-gitops also turns off the chart's default activation of every managed resource kind, so only
 listed kinds are registered:
 
 ```yaml
@@ -130,9 +130,10 @@ provider:
   defaultActivations: []
 ```
 
-This repository lists its kinds in `install/providers/activation-policy.yaml`, and gitops-seed lists the
-control plane's own IAM, S3 and RDS kinds in `base/platform/crossplane/activation-policy.yaml`. On an
-installation that already has the policy the chart created (`default`), it stays until deleted.
+This repository lists its kinds, and the ECR ones, in `install/providers/activation-policy.yaml`.
+platform-gitops lists the control plane's own IAM, S3 and RDS kinds in
+`base/platform/crossplane/activation-policy.yaml`. On an installation that already has the policy the
+chart created (`default`), it stays until deleted.
 
 The admission policy needs Kubernetes 1.30 or newer. The Flux health expressions need Flux 2.5 or
 newer.
@@ -140,18 +141,21 @@ newer.
 ### AWS identity
 
 All AWS providers run as ServiceAccount `crossplane-system/provider-aws` and use EKS Pod Identity.
-gitops-seed `bootstrap/core.yaml` already associates that account with a role. The role needs to
-manage **EKS**, **EC2** (VPC networking) and **IAM** (roles, policy attachments, inline role policies), and needs **`iam:PassRole`** for the cluster,
-node and add-on roles. Today that role has `AdministratorAccess`, which
-covers this. The role that creates an EKS cluster becomes its administrator, which is how Flux gets
-installed.
+core-bootstrap's `core.yaml` associates that account with a role. The role needs to manage **EKS**,
+**EC2** (VPC networking), **IAM** (roles, policy attachments, inline role policies) and **ECR**, and
+needs **`iam:PassRole`** for the cluster, node and add-on roles. `AdministratorAccess` covers this. The
+role that creates an EKS cluster becomes its administrator, which is how Flux gets installed.
+
+`provider-kubernetes` runs as `crossplane-system/provider-kubernetes`, so platform-gitops can bind
+RBAC to it.
 
 ### DNS and certificates
 
 - The Cloudflare provider is a **community build** (`wildbitca`). It holds your DNS token on the control
   plane. Create a token with *Zone > DNS > Edit* on `logisticsonline.nl` only and put it in Secrets
   Manager (`logistics/cloudflare/api-token`). Any `Record` in `platforms` can use it.
-- In `install/config/platform-defaults.yaml` replace the Cloudflare zone ID and the ACME email.
+- The Cloudflare zone ID and the ACME email reach the `platform-defaults` `EnvironmentConfig` from
+  `platforms/core/flux/platform-settings.yaml` in platform-gitops.
 - Certificates come from Let's Encrypt **staging** (browsers do not trust them) until you change the
   server there.
 - **Never name a platform after an existing host** (`backstage`, `grafana`): the delegation would
@@ -163,27 +167,27 @@ installed.
 
 ### Secrets Manager entries
 
-gitops-seed installs External Secrets and the `aws-secrets-manager` store on the control plane. The
-entries are created by the `secrets` stack in aws-account-bootstrap; you fill in the values in the AWS
+platform-gitops installs External Secrets and the `aws-secrets-manager` store on the control plane. The
+entries are created by the `secrets` stack in core-bootstrap; you fill in the values in the AWS
 console, as plaintext.
 
 | Entry | Becomes |
 |---|---|
-| `logistics/abstractions/ssh-private-key`, `ssh-known-hosts` | `flux-system/platform-apis-git-auth`, to read this repository |
-| `logistics/children/ssh-private-key`, `ssh-known-hosts` | `platforms/gitops-deploy-key`, copied to every child cluster |
+| `logistics/flux/github-app-client-id`, `github-app-private-key` | `flux-system/flux-git-auth`, to read this repository and platform-gitops, and `platforms/gitops-github-app`, copied to every child cluster |
 | `logistics/cloudflare/api-token` | `platforms/cloudflare-api-token` |
 
-The region is set in `install/config/platform-defaults.yaml` and must be the control plane's.
+The region is `data.secrets.region` of `platform-defaults` and must be the control plane's.
 
 ### Git access
 
-- Use a **separate, read-only** deploy key for child clusters. Every child administrator can read it, so
-  never reuse the control plane's own flux key.
-- Change the child repository URL or branch in `install/config/platform-defaults.yaml`.
-- gitops-seed needs a `fleet/` directory and the path the child clusters reconcile
-  (`./children/base` by default). Both are on gitops-seed branches that are not merged yet.
-- Use a **separate, read-only** deploy key for child clusters. Every child administrator can read it, so
-  never reuse the control plane's own `flux-git-auth` key.
+- The control plane authenticates as a GitHub App with read-only access, installed on this repository
+  and platform-gitops (ADR-0005). core-bootstrap creates `flux-system/flux-git-auth`, and an
+  `ExternalSecret` in platform-gitops keeps it up to date.
+- Child clusters use the same app (ADR-0005). Every child administrator can read its private key, and with
+  it every repository the app is installed on.
+- The child repository URL and branch are in `platform-defaults`, in platform-gitops.
+- platform-gitops needs a `fleet/` directory and the path the child clusters reconcile
+  (`./children/base` by default).
 
 ## Known limits
 
@@ -197,11 +201,9 @@ The region is set in `install/config/platform-defaults.yaml` and must be the con
 
 ## Install
 
-Set the repository URL in `install/flux/source.yaml`, then apply once to the control plane:
-
-```bash
-kubectl apply -k install/flux
-```
+platform-gitops wires `install/flux` into `platforms/core/flux`, so the control plane installs this
+repository by itself. It needs the `flux-git-auth` Secret, and the `platform-defaults`
+`EnvironmentConfig` before the first `Platform` can render.
 
 Flux applies four tiers: packages, then provider configs and policy, then XRDs and Compositions,
 then `fleet/`. All have `prune: false`: **removing a file from Git deletes nothing.**
@@ -224,5 +226,5 @@ deleted by hand, and these resources may only be created in `platforms`. Managed
 protected. The `platforms` namespace itself cannot be deleted without the annotation; annotate it only
 after every `Platform` is gone.
 
-**Delete all Platforms before destroying the control plane.** The gitops-seed destroy script refuses
+**Delete all Platforms before destroying the control plane.** The core-bootstrap destroy script refuses
 to run while one exists.

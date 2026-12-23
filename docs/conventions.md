@@ -26,8 +26,10 @@
 ## Secrets
 - AWS Secrets Manager is the only source. Nothing secret is applied by hand or committed.
 - Secrets reach Kubernetes through `external-secrets.io/v1` `ExternalSecret`s and a `ClusterSecretStore` named
-  `aws-secrets-manager`, on the control plane (from gitops-seed) and on every child (from `SecretsAccess`).
-- Control plane: `logistics/{flux,abstractions,children,cloudflare,idp}/...`.
+  `aws-secrets-manager`, on the control plane (from platform-gitops) and on every child (from `SecretsAccess`).
+- Control plane: `logistics/{flux,cloudflare,idp}/...`.
+- Git: the control plane authenticates as a GitHub App (`logistics/flux/github-app-*`); child platforms get the
+  same app, copied from `logistics/flux/github-app-*` (ADR-0005). No SSH.
 - A child may read `logistics/platforms/<name>/*` and nothing else. The prefix comes from the XR name and is
   never an input.
 - External Secrets chart 3.0.0, namespace and ServiceAccount `external-secrets`.
@@ -45,9 +47,9 @@
 `ExternalDNS` and `CertManager`. Modules never read each other directly.
 
 ## Account settings
-`EnvironmentConfig` named `platform-defaults` (read by `Platform` only):
+`EnvironmentConfig` named `platform-defaults` (kept in platform-gitops, read by `Platform` only):
 `data.gitops: {url, branch, secretName}`, `data.rootDomain`, `data.cloudflare.zoneId` and
-`data.acme: {server, email}`.
+`data.acme: {server, email}`. `data.secrets.region` is the Secrets Manager region.
 
 ## Tests (offline only)
 - `tests/<module>/<cloud>/xr.yaml`, optional `observed.yaml` (mocked composed resources, so later stages

@@ -1,0 +1,37 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: platform-apis
+  description: Crossplane APIs and compositions that create child platforms
+  annotations:
+    github.com/project-slug: LogisticsPet/platform-apis
+    backstage.io/techdocs-ref: dir:.
+  tags: [crossplane, aws]
+  links:
+    - url: https://github.com/LogisticsPet/platform-apis
+      title: Source
+      icon: github
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:platform-engineering
+  system: core-platform
+  providesApis: [platform]
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: platform
+  title: Platform
+  description: One resource creates a child cluster (platform.logisticsonline.nl/v1alpha1, AWS only)
+  annotations:
+    # Show the component's documentation on this page too
+    backstage.io/techdocs-entity: component:default/platform-apis
+  tags: [crossplane, aws]
+spec:
+  type: crd
+  lifecycle: experimental
+  owner: group:platform-engineering
+  system: core-platform
+  definition:
+    $text: https://github.com/LogisticsPet/platform-apis/blob/main/apis/platform/definition.yaml

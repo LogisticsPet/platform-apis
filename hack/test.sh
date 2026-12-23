@@ -228,8 +228,7 @@ done
 examples=$(find examples -name '*.yaml' 2>/dev/null | LC_ALL=C sort)
 for file in $examples install/functions.yaml install/providers/*.yaml \
   install/config/aws.yaml install/config/cloudflare.yaml \
-  install/config/platform-defaults.yaml \
-  install/config/secrets.yaml install/flux/git-auth.yaml; do
+  install/config/namespace.yaml install/config/secrets.yaml; do
   if validate "$file" >"$tmp/log" 2>&1; then
     ok "$file"
   else

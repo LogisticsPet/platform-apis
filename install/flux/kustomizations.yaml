@@ -67,7 +67,7 @@ spec:
       kind: CompositeResourceDefinition
       current: status.conditions.exists(c, c.type == 'Established' && c.status == 'True')
 ---
-# The Platform resources, from gitops-seed. ./fleet must exist there.
+# The Platform resources, from platform-gitops. ./fleet must exist there.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
