@@ -19,7 +19,7 @@ spec:
               resources:
                 requests:
                   cpu: 25m
-                  memory: 256Mi
+                  memory: 640Mi
 ---
 # provider-kubernetes copies the GitHub App key to each child cluster through Object references.
 # Without sanitizing, the private key is written into the Object's spec and status.
