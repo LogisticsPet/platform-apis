@@ -72,6 +72,8 @@ metadata:
   name: crossplane-contrib-provider-helm
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-helm:v1.6.0
+  runtimeConfigRef:
+    name: provider-requests
 ---
 # Cloudflare, for the NS records that delegate child zones. A third-party build (Wildbit), from
 # xpkg.upbound.io. It holds the Cloudflare API token, see install/config/cloudflare.yaml.
@@ -81,6 +83,8 @@ metadata:
   name: wildbitca-provider-family-cloudflare
 spec:
   package: xpkg.upbound.io/wildbitca/provider-family-cloudflare:v2.0.4
+  runtimeConfigRef:
+    name: provider-requests
 ---
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
@@ -88,3 +92,5 @@ metadata:
   name: wildbitca-provider-cloudflare-dns
 spec:
   package: xpkg.upbound.io/wildbitca/provider-cloudflare-dns:v2.0.4
+  runtimeConfigRef:
+    name: provider-requests
