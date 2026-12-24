@@ -31,9 +31,3 @@ spec:
     # DNSZone
     - zones.route53.aws.m.upbound.io
     - records.dns.upjet-cloudflare.m.upbound.io
-    # core's image repository, declared in platform-gitops. Both scopes: core's own resources
-    # there are cluster-scoped, the compositions here use namespaced kinds.
-    - repositories.ecr.aws.upbound.io
-    - lifecyclepolicies.ecr.aws.upbound.io
-    - repositories.ecr.aws.m.upbound.io
-    - lifecyclepolicies.ecr.aws.m.upbound.io
