@@ -108,7 +108,7 @@ package, but installing it that way does not set the providers' identities.
 
 ### Crossplane 2.5.0
 
-The control plane is created by core-bootstrap, and platform-gitops installs Crossplane 2.5.0 on it
+The control plane is created by cloud-bootstrap, and platform-gitops installs Crossplane 2.5.0 on it
 (never run).
 
 The providers are split between the two repositories:
@@ -141,7 +141,7 @@ newer.
 ### AWS identity
 
 All AWS providers run as ServiceAccount `crossplane-system/provider-aws` and use EKS Pod Identity.
-core-bootstrap's `core.yaml` associates that account with a role. The role needs to manage **EKS**,
+cloud-bootstrap's `core.yaml` associates that account with a role. The role needs to manage **EKS**,
 **EC2** (VPC networking), **IAM** (roles, policy attachments, inline role policies) and **ECR**, and
 needs **`iam:PassRole`** for the cluster, node and add-on roles. `AdministratorAccess` covers this. The
 role that creates an EKS cluster becomes its administrator, which is how Flux gets installed.
@@ -168,7 +168,7 @@ RBAC to it.
 ### Secrets Manager entries
 
 platform-gitops installs External Secrets and the `aws-secrets-manager` store on the control plane. The
-entries are created by the `secrets` stack in core-bootstrap; you fill in the values in the AWS
+entries are created by the `secrets` stack in cloud-bootstrap; you fill in the values in the AWS
 console, as plaintext.
 
 | Entry | Becomes |
@@ -181,7 +181,7 @@ The region is `data.secrets.region` of `platform-defaults` and must be the contr
 ### Git access
 
 - The control plane authenticates as a GitHub App with read-only access, installed on this repository
-  and platform-gitops (ADR-0005). core-bootstrap creates `flux-system/flux-git-auth`, and an
+  and platform-gitops (ADR-0005). cloud-bootstrap creates `flux-system/flux-git-auth`, and an
   `ExternalSecret` in platform-gitops keeps it up to date.
 - Child clusters use the same app (ADR-0005). Every child administrator can read its private key, and with
   it every repository the app is installed on.
@@ -226,5 +226,5 @@ deleted by hand, and these resources may only be created in `platforms`. Managed
 protected. The `platforms` namespace itself cannot be deleted without the annotation; annotate it only
 after every `Platform` is gone.
 
-**Delete all Platforms before destroying the control plane.** The core-bootstrap destroy script refuses
+**Delete all Platforms before destroying the control plane.** The cloud-bootstrap destroy script refuses
 to run while one exists.

@@ -12,5 +12,5 @@ spec:
   # Flux authenticates as the GitHub App (ADR-0005).
   provider: github
   secretRef:
-    # core-bootstrap creates this Secret; an ExternalSecret in platform-gitops then owns it.
+    # cloud-bootstrap creates this Secret; an ExternalSecret in platform-gitops then owns it.
     name: flux-git-auth

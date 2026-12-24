@@ -1,6 +1,6 @@
 # Without requests the scheduler packs every package onto one small node, which then stalls.
 # AWS: every AWS provider runs as crossplane-system/provider-aws. The EKS Pod Identity association
-# for that ServiceAccount (core-bootstrap's core.yaml) grants it the IAM role.
+# for that ServiceAccount (cloud-bootstrap's core.yaml) grants it the IAM role.
 apiVersion: pkg.crossplane.io/v1beta1
 kind: DeploymentRuntimeConfig
 metadata:
