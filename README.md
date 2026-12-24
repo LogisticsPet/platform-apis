@@ -117,7 +117,6 @@ The providers are split between the two repositories:
   repository is installed, so platform-gitops seeds them with the same names and versions as
   `install/providers/providers.yaml`: it creates them if missing and never updates them. Upgrade them
   here, and change the seed to match.
-- `provider-aws-ecr` belongs here; the repository and lifecycle policy that use it are in platform-gitops.
 - S3 and RDS belong to platform-gitops. Keep them at the family provider's version, and do not add those
   packages here.
 
@@ -130,7 +129,7 @@ provider:
   defaultActivations: []
 ```
 
-This repository lists its kinds, and the ECR ones, in `install/providers/activation-policy.yaml`.
+This repository lists its kinds in `install/providers/activation-policy.yaml`.
 platform-gitops lists the control plane's own IAM, S3 and RDS kinds in
 `base/platform/crossplane/activation-policy.yaml`. On an installation that already has the policy the
 chart created (`default`), it stays until deleted.
@@ -142,7 +141,7 @@ newer.
 
 All AWS providers run as ServiceAccount `crossplane-system/provider-aws` and use EKS Pod Identity.
 cloud-bootstrap's `core.yaml` associates that account with a role. The role needs to manage **EKS**,
-**EC2** (VPC networking), **IAM** (roles, policy attachments, inline role policies) and **ECR**, and
+**EC2** (VPC networking), **IAM** (roles, policy attachments, inline role policies), and
 needs **`iam:PassRole`** for the cluster, node and add-on roles. `AdministratorAccess` covers this. The
 role that creates an EKS cluster becomes its administrator, which is how Flux gets installed.
 

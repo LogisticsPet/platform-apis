@@ -10,8 +10,7 @@ Plan: `../../documentation/docs/infrastructure/adr-implementation-plan.md`. Bran
 - A composed resource that leaves desired state is DELETED. Keep it rendered when observed status is missing.
 - `prune: false` on every Flux tier; no `postBuild` (templates use `$`).
 - Package versions in `crossplane.yaml` and `install/` must match.
-- New composed kinds go in `install/providers/activation-policy.yaml`, as do the kinds platform-gitops uses
-  from providers declared here (ECR).
+- New composed kinds go in `install/providers/activation-policy.yaml`.
 - Git access: `core` uses the GitHub App (`provider: github`, Secret `flux-git-auth`, ADR-0005); child platforms get the
   same app (ADR-0005). No SSH.
 - `EnvironmentConfig` `platform-defaults` lives in platform-gitops, not here.
