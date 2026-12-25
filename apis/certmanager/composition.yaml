@@ -22,6 +22,18 @@ spec:
     kind: CertManager
   mode: Pipeline
   pipeline:
+    - step: environment
+      functionRef:
+        name: crossplane-contrib-function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Reference
+              ref:
+                name: platform-defaults
+
     - step: render-aws
       functionRef:
         name: crossplane-contrib-function-go-templating
@@ -109,6 +121,7 @@ spec:
                 crossplane.io/external-name: {{ $roleName }}
             spec:
               forProvider:
+                permissionsBoundary: {{ (index .context "apiextensions.crossplane.io/environment").iam.permissionsBoundary }}
                 assumeRolePolicy: |
                   {
                     "Version": "2012-10-17",
