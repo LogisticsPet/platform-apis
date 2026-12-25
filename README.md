@@ -117,8 +117,8 @@ The providers are split between the two repositories:
   repository is installed, so platform-gitops seeds them with the same names and versions as
   `install/providers/providers.yaml`: it creates them if missing and never updates them. Upgrade them
   here, and change the seed to match.
-- S3 and RDS belong to platform-gitops. Keep them at the family provider's version, and do not add those
-  packages here.
+- S3 belongs to platform-gitops. Keep it at the family provider's version, and do not add that
+  package here.
 
 platform-gitops also turns off the chart's default activation of every managed resource kind, so only
 listed kinds are registered:
@@ -130,7 +130,7 @@ provider:
 ```
 
 This repository lists its kinds in `install/providers/activation-policy.yaml`.
-platform-gitops lists the control plane's own IAM, S3 and RDS kinds in
+platform-gitops lists the control plane's own IAM and S3 kinds in
 `base/platform/crossplane/activation-policy.yaml`. On an installation that already has the policy the
 chart created (`default`), it stays until deleted.
 
