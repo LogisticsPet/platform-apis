@@ -66,6 +66,7 @@ spec:
                   type: string
                   description: "Exact Helm chart version. Ranges are not accepted."
                   pattern: "^v?[0-9]+[.][0-9]+[.][0-9]+$"
+                  # renovate: datasource=helm depName=external-dns registryUrl=https://kubernetes-sigs.github.io/external-dns
                   default: "1.24.0"
             status:
               type: object
