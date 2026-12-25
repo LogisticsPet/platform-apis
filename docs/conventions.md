@@ -47,9 +47,11 @@
 `ExternalDNS` and `CertManager`. Modules never read each other directly.
 
 ## Account settings
-`EnvironmentConfig` named `platform-defaults` (kept in platform-gitops, read by `Platform` only):
+`EnvironmentConfig` named `platform-defaults` (kept in platform-gitops, read by `Platform`, and by the
+modules that create IAM roles for `data.iam.permissionsBoundary`):
 `data.gitops: {url, branch, secretName}`, `data.rootDomain`, `data.cloudflare.zoneId` and
 `data.acme: {server, email}`. `data.secrets.region` is the Secrets Manager region.
+Every IAM `Role` sets `permissionsBoundary` from it; `hack/test.sh` fails otherwise.
 
 ## Tests (offline only)
 - `tests/<module>/<cloud>/xr.yaml`, optional `observed.yaml` (mocked composed resources, so later stages

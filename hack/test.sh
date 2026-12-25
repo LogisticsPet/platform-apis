@@ -178,6 +178,17 @@ render_case() { # label module scenario-dir [observed file]
     fail "$label: a template rendered a missing value" "$tmp/log"
     return 0
   fi
+  # Crossplane may only create IAM roles that carry the permissions boundary (cloud-bootstrap).
+  if ! awk '
+    function flush() { if (role && !boundary) bad = 1; role = 0; boundary = 0 }
+    /^---/ { flush(); api = ""; next }
+    /^apiVersion: / { api = $2 }
+    /^kind: Role$/ && api ~ /^iam\.aws/ { role = 1 }
+    /^    permissionsBoundary: arn:/ { boundary = 1 }
+    END { flush(); exit bad }' "$tmp/render.yaml"; then
+    fail "$label: an IAM Role has no permissionsBoundary" "$tmp/render.yaml"
+    return 0
+  fi
   collect_kinds "$tmp/render.yaml"
   if validate - <"$tmp/render.yaml" >"$tmp/log" 2>&1; then
     check_expected "$label" "$expected"
