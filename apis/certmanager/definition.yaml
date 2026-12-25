@@ -77,7 +77,8 @@ spec:
                   type: string
                   description: "Exact Helm chart version. Ranges are not accepted."
                   pattern: "^v?[0-9]+[.][0-9]+[.][0-9]+$"
-                  default: "v1.21.4"
+                  # renovate: datasource=helm depName=cert-manager registryUrl=https://charts.jetstack.io
+                  default: "v1.22.0"
             status:
               type: object
               properties:

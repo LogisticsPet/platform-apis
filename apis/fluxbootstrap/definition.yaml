@@ -63,6 +63,7 @@ spec:
                   default: {}
                 fluxChartVersion:
                   type: string
+                  # renovate: datasource=helm depName=flux2 registryUrl=https://fluxcd-community.github.io/helm-charts
                   default: "2.20.0"
             status:
               type: object

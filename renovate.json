@@ -2,6 +2,47 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "group:all"
+  ],
+  "minimumReleaseAge": "3 days",
+  "crossplane": {
+    "managerFilePatterns": [
+      "/^install/.+\\.yaml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "description": "dependsOn in the Configuration package",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^crossplane\\.yaml$/"
+      ],
+      "matchStrings": [
+        "package: (?<depName>\\S+)\\s+version: (?<currentValue>v\\S+)"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "description": "Chart version defaults for child platforms",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^apis/.+/definition\\.yaml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\s+default: \"(?<currentValue>[^\"]+)\""
+      ],
+      "versioningTemplate": "helm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Crossplane registries publish no release date, which would hold updates back for ever",
+      "matchPackageNames": [
+        "/^xpkg\\./"
+      ],
+      "minimumReleaseAge": null
+    }
   ]
 }
