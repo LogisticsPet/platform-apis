@@ -72,7 +72,7 @@ kind: Provider
 metadata:
   name: wildbitca-provider-family-cloudflare
 spec:
-  package: xpkg.upbound.io/wildbitca/provider-family-cloudflare:v2.0.4
+  package: xpkg.upbound.io/wildbitca/provider-family-cloudflare:v3.0.1
   runtimeConfigRef:
     name: provider-requests
 ---
@@ -81,6 +81,6 @@ kind: Provider
 metadata:
   name: wildbitca-provider-cloudflare-dns
 spec:
-  package: xpkg.upbound.io/wildbitca/provider-cloudflare-dns:v2.0.4
+  package: xpkg.upbound.io/wildbitca/provider-cloudflare-dns:v3.0.1
   runtimeConfigRef:
     name: provider-requests
